@@ -5,150 +5,26 @@
 <title>Krypton Arena</title>
 <style>
     * { box-sizing: border-box; }
-    html, body {
-        margin: 0;
-        height: 100%;
-        background: #04060c;
-        color: #fff;
-        font-family: 'Segoe UI', system-ui, sans-serif;
-        overflow: hidden;
-        user-select: none;
-    }
+    html, body { margin: 0; height: 100%; background: #04060c; color: #fff; font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden; user-select: none; }
     canvas { display: block; width: 100vw; height: 100vh; }
-
-    #hud {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-    }
-    #topbar {
-        position: absolute;
-        top: 26px;
-        left: 50%;
-        transform: translateX(-50%);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 8px;
-    }
-    #status {
-        font-size: 44px;
-        font-weight: 900;
-        letter-spacing: 3px;
-        text-transform: uppercase;
-        padding: 8px 28px;
-        border-radius: 14px;
-        background: rgba(10, 16, 30, 0.55);
-        border: 1px solid rgba(120, 200, 255, 0.35);
-        box-shadow:
-            0 0 24px rgba(80, 160, 255, 0.35),
-            inset 0 0 18px rgba(120, 200, 255, 0.15);
-        color: #cfe8ff;
-        text-shadow: 0 0 18px rgba(120, 200, 255, 0.75);
-        backdrop-filter: blur(10px);
-    }
-    #timer {
-        font-size: 28px;
-        font-weight: 800;
-        color: #ffd166;
-        text-shadow: 0 0 18px rgba(255, 209, 102, 0.7);
-        transition: color 0.2s, text-shadow 0.2s;
-    }
-    #timer.urgent {
-        color: #ff3b3b;
-        text-shadow: 0 0 22px #ff3b3b;
-        animation: pulse 0.6s infinite;
-    }
+    #hud { position: absolute; inset: 0; pointer-events: none; }
+    #topbar { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    #status { font-size: 44px; font-weight: 900; letter-spacing: 3px; text-transform: uppercase; padding: 8px 28px; border-radius: 14px; background: rgba(10, 16, 30, 0.55); border: 1px solid rgba(120, 200, 255, 0.35); box-shadow: 0 0 24px rgba(80, 160, 255, 0.35), inset 0 0 18px rgba(120, 200, 255, 0.15); color: #cfe8ff; text-shadow: 0 0 18px rgba(120, 200, 255, 0.75); backdrop-filter: blur(10px); }
+    #timer { font-size: 28px; font-weight: 800; color: #ffd166; text-shadow: 0 0 18px rgba(255, 209, 102, 0.7); transition: color 0.2s, text-shadow 0.2s; }
+    #timer.urgent { color: #ff3b3b; text-shadow: 0 0 22px #ff3b3b; animation: pulse 0.6s infinite; }
     @keyframes pulse { 50% { transform: scale(1.12); } }
-
-    #killfeed {
-        position: absolute;
-        top: 140px;
-        right: 30px;
-        width: 400px;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-    }
-    .feed-item {
-        background: rgba(5, 10, 20, 0.75);
-        border-left: 4px solid #4cc9f0;
-        padding: 8px 14px;
-        border-radius: 8px;
-        font-size: 15px;
-        color: #e6f4ff;
-        backdrop-filter: blur(8px);
-        box-shadow: 0 0 14px rgba(76, 201, 240, 0.2);
-        animation: slideIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-    }
-    @keyframes slideIn {
-        from { transform: translateX(50px); opacity: 0; }
-        to { transform: translateX(0); opacity: 1; }
-    }
-
-    #hint {
-        position: absolute;
-        bottom: 22px;
-        left: 50%;
-        transform: translateX(-50%);
-        font-size: 17px;
-        letter-spacing: 1px;
-        color: #7f93ad;
-        text-align: center;
-        padding: 6px 18px;
-        border-radius: 10px;
-        background: rgba(5, 10, 20, 0.5);
-        border: 1px solid rgba(120, 200, 255, 0.15);
-        backdrop-filter: blur(6px);
-    }
-
-    #victory {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%) scale(0);
-        font-size: 100px;
-        font-weight: 900;
-        letter-spacing: 4px;
-        text-transform: uppercase;
-        color: #ffd166;
-        text-shadow:
-            0 0 30px #ffd166,
-            0 0 60px rgba(255, 209, 102, 0.6),
-            0 4px 12px rgba(0, 0, 0, 0.9);
-        transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-        text-align: center;
-        line-height: 1.05;
-        pointer-events: none;
-    }
+    #killfeed { position: absolute; top: 140px; right: 30px; width: 400px; display: flex; flex-direction: column; gap: 6px; }
+    .feed-item { background: rgba(5, 10, 20, 0.75); border-left: 4px solid #4cc9f0; padding: 8px 14px; border-radius: 8px; font-size: 15px; color: #e6f4ff; backdrop-filter: blur(8px); box-shadow: 0 0 14px rgba(76, 201, 240, 0.2); animation: slideIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    @keyframes slideIn { from { transform: translateX(50px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    #hint { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); font-size: 17px; letter-spacing: 1px; color: #7f93ad; text-align: center; padding: 6px 18px; border-radius: 10px; background: rgba(5, 10, 20, 0.5); border: 1px solid rgba(120, 200, 255, 0.15); backdrop-filter: blur(6px); }
+    #victory { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0); font-size: 100px; font-weight: 900; letter-spacing: 4px; text-transform: uppercase; color: #ffd166; text-shadow: 0 0 30px #ffd166, 0 0 60px rgba(255, 209, 102, 0.6), 0 4px 12px rgba(0, 0, 0, 0.9); transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); text-align: center; line-height: 1.05; pointer-events: none; }
     #victory.show { transform: translate(-50%, -50%) scale(1); }
-
-    #vignette {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        background: radial-gradient(ellipse at center,
-            rgba(0, 0, 0, 0) 55%,
-            rgba(0, 0, 0, 0.55) 100%);
-    }
-    #scanlines {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        background-image: repeating-linear-gradient(
-            0deg,
-            rgba(255, 255, 255, 0.025) 0px,
-            rgba(255, 255, 255, 0.025) 1px,
-            transparent 1px,
-            transparent 3px
-        );
-        mix-blend-mode: overlay;
-    }
+    #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.55) 100%); }
+    #scanlines { position: absolute; inset: 0; pointer-events: none; background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0px, rgba(255, 255, 255, 0.025) 1px, transparent 1px, transparent 3px); mix-blend-mode: overlay; }
 </style>
 </head>
 <body>
 <canvas id="arena"></canvas>
-
 <div id="hud">
     <div id="topbar">
         <div id="status">Waiting for players…</div>
@@ -160,7 +36,6 @@
 </div>
 <div id="vignette"></div>
 <div id="scanlines"></div>
-
 <script>
 const canvas = document.getElementById('arena');
 const ctx = canvas.getContext('2d');
@@ -168,71 +43,28 @@ const statusEl = document.getElementById('status');
 const timerEl = document.getElementById('timer');
 const feedEl = document.getElementById('killfeed');
 const victoryEl = document.getElementById('victory');
-
 canvas.width = 1920;
 canvas.height = 1080;
 
-// Dynamic URLs based on current host/port
-const ARENA_BASE = `${location.protocol}//${location.host}`;
-const WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws";
+// 🔧 SET YOUR SPARKEDHOST PUBLIC URL HERE
+const ARENA_BASE = "http://193.31.31.56:25002";
+const WS_URL = "ws://193.31.31.56:25002/ws";
 
-const CLASS_ICONS = {
-    brute: "🛡️", assassin: "🗡️", mage: "🔮", tank: "🏰", rogue: "🎭"
-};
-const CLASS_NAMES = {
-    brute: "BRUTE", assassin: "ASSASSIN", mage: "MAGE", tank: "TANK", rogue: "ROGUE"
-};
+// If SparkedHost gives you HTTPS, use:
+// const ARENA_BASE = "https://your-domain.here";
+// const WS_URL = "wss://your-domain.here/ws";
 
-let state = {
-    status: "waiting",
-    winner: null,
-    players: {},
-    events: [],
-    hazards: [],
-    roundEndsAt: 0
-};
+const CLASS_ICONS = { brute: "🛡️", assassin: "🗡️", mage: "🔮", tank: "🏰", rogue: "🎭" };
+const CLASS_NAMES = { brute: "BRUTE", assassin: "ASSASSIN", mage: "MAGE", tank: "TANK", rogue: "ROGUE" };
+
+let state = { status: "waiting", winner: null, players: {}, events: [], hazards: [], roundEndsAt: 0 };
 let lastEventId = 0;
+let particles = [], floatingTexts = [], trails = {}, shake = 0, flashPlayers = {}, deathBursts = [], ambientEmbers = [], hpDisplay = {};
 
-let particles = [];
-let floatingTexts = [];
-let trails = {};
-let shake = 0;
-let flashPlayers = {};
-let deathBursts = [];
-let ambientEmbers = [];
-let hpDisplay = {};
-
-const starsFar = [];
-const starsNear = [];
-for (let i = 0; i < 120; i++) {
-    starsFar.push({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height,
-        r: Math.random() * 1.1 + 0.2,
-        tw: Math.random() * Math.PI * 2,
-        speed: Math.random() * 0.15 + 0.05
-    });
-}
-for (let i = 0; i < 40; i++) {
-    starsNear.push({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height,
-        r: Math.random() * 1.8 + 0.6,
-        tw: Math.random() * Math.PI * 2,
-        speed: Math.random() * 0.4 + 0.15
-    });
-}
-
-for (let i = 0; i < 30; i++) {
-    ambientEmbers.push({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height,
-        vx: (Math.random() - 0.5) * 0.4,
-        vy: -Math.random() * 0.6 - 0.1,
-        size: 1 + Math.random() * 2,
-        life: Math.random()
-    });
-}
+const starsFar = [], starsNear = [];
+for (let i = 0; i < 120; i++) starsFar.push({ x: Math.random()*canvas.width, y: Math.random()*canvas.height, r: Math.random()*1.1+0.2, tw: Math.random()*Math.PI*2, speed: Math.random()*0.15+0.05 });
+for (let i = 0; i < 40; i++) starsNear.push({ x: Math.random()*canvas.width, y: Math.random()*canvas.height, r: Math.random()*1.8+0.6, tw: Math.random()*Math.PI*2, speed: Math.random()*0.4+0.15 });
+for (let i = 0; i < 30; i++) ambientEmbers.push({ x: Math.random()*canvas.width, y: Math.random()*canvas.height, vx: (Math.random()-0.5)*0.4, vy: -Math.random()*0.6-0.1, size: 1+Math.random()*2, life: Math.random() });
 
 let ws;
 function connect() {
@@ -240,621 +72,133 @@ function connect() {
     ws.onmessage = (e) => {
         const prevPlayers = state.players || {};
         state = JSON.parse(e.data);
-
-        if (state.events && state.events.length) {
-            for (const ev of state.events) {
-                if (ev.id > lastEventId) {
-                    lastEventId = ev.id;
-                    addFeedItem(ev);
-                    handleEvent(ev);
-                }
-            }
-        }
-
+        if (state.events) for (const ev of state.events) if (ev.id > lastEventId) { lastEventId = ev.id; addFeedItem(ev); handleEvent(ev); }
+        for (const name of Object.keys(state.players || {})) if (hpDisplay[name] === undefined) hpDisplay[name] = state.players[name].hp;
         for (const name of Object.keys(state.players || {})) {
-            if (hpDisplay[name] === undefined) {
-                hpDisplay[name] = state.players[name].hp;
-            }
+            const p = state.players[name], prev = prevPlayers[name];
+            if (prev && p.hp < prev.hp) { flashPlayers[name] = 1; shake = Math.min(18, shake + (prev.hp-p.hp)*0.5); spawnParticles(p.x, p.y, "#ff4c4c", 20); addFloatingText(p.x+(Math.random()*30-15), p.y-60, `-${Math.round(prev.hp-p.hp)}`, "#ff5c5c"); }
+            if (prev && p.hp > prev.hp) { spawnParticles(p.x, p.y, "#4cff8c", 16); addFloatingText(p.x+(Math.random()*30-15), p.y-60, `+${Math.round(p.hp-prev.hp)}`, "#4cff8c"); }
+            if (prev && prev.hp > 0 && p.hp <= 0) { deathBursts.push({ x: p.x, y: p.y, life: 1, color: p.color }); spawnParticles(p.x, p.y, p.color, 50); shake = 24; }
         }
-
-        for (const name of Object.keys(state.players || {})) {
-            const p = state.players[name];
-            const prev = prevPlayers[name];
-            if (prev && p.hp < prev.hp) {
-                flashPlayers[name] = 1;
-                shake = Math.min(18, shake + (prev.hp - p.hp) * 0.5);
-                spawnParticles(p.x, p.y, "#ff4c4c", 20);
-                addFloatingText(p.x + (Math.random()*30-15), p.y - 60,
-                    `-${Math.round(prev.hp - p.hp)}`, "#ff5c5c");
-            }
-            if (prev && p.hp > prev.hp) {
-                spawnParticles(p.x, p.y, "#4cff8c", 16);
-                addFloatingText(p.x + (Math.random()*30-15), p.y - 60,
-                    `+${Math.round(p.hp - prev.hp)}`, "#4cff8c");
-            }
-            if (prev && prev.hp > 0 && p.hp <= 0) {
-                deathBursts.push({ x: p.x, y: p.y, life: 1, color: p.color });
-                spawnParticles(p.x, p.y, p.color, 50);
-                shake = 24;
-            }
-        }
-
-        if (state.status === "finished" && state.winner && state.winner !== "No one") {
-            victoryEl.innerText = `🏆 ${state.winner}`;
-            victoryEl.classList.add("show");
-            spawnConfetti();
-        } else {
-            victoryEl.classList.remove("show");
-        }
-
+        if (state.status === "finished" && state.winner && state.winner !== "No one") { victoryEl.innerText = `🏆 ${state.winner}`; victoryEl.classList.add("show"); spawnConfetti(); }
+        else victoryEl.classList.remove("show");
         updateStatus();
     };
     ws.onclose = () => setTimeout(connect, 2000);
     ws.onerror = () => ws.close();
 }
-
-function handleEvent(ev) {
-    const t = ev.text || "";
-    if (t.includes("METEOR")) shake = 22;
-}
-
-function addFeedItem(ev) {
-    const el = document.createElement('div');
-    el.className = 'feed-item';
-    el.style.borderLeftColor = ev.color || '#4cc9f0';
-    el.innerText = ev.text;
-    feedEl.appendChild(el);
-    if (feedEl.children.length > 7) feedEl.removeChild(feedEl.children[0]);
-    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 5500);
-}
-
+function handleEvent(ev) { if ((ev.text || "").includes("METEOR")) shake = 22; }
+function addFeedItem(ev) { const el = document.createElement('div'); el.className = 'feed-item'; el.style.borderLeftColor = ev.color || '#4cc9f0'; el.innerText = ev.text; feedEl.appendChild(el); if (feedEl.children.length > 7) feedEl.removeChild(feedEl.children[0]); setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 5500); }
 function updateStatus() {
     const count = Object.keys(state.players || {}).length;
-    if (state.status === "waiting") {
-        statusEl.innerText = `Waiting for players… (${count} joined)`;
-        timerEl.innerText = "";
-        timerEl.classList.remove("urgent");
-    } else if (state.status === "active") {
-        statusEl.innerText = "⚔️ FIGHT!";
-    } else if (state.status === "finished") {
-        statusEl.innerText = `🏆 Winner: ${state.winner}`;
-    }
+    if (state.status === "waiting") { statusEl.innerText = `Waiting for players… (${count} joined)`; timerEl.innerText = ""; timerEl.classList.remove("urgent"); }
+    else if (state.status === "active") statusEl.innerText = "⚔️ FIGHT!";
+    else if (state.status === "finished") statusEl.innerText = `🏆 Winner: ${state.winner}`;
 }
-
-function spawnParticles(x, y, color, count = 20, speed = 9) {
-    for (let i = 0; i < count; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const v = Math.random() * speed + 2;
-        particles.push({
-            x, y,
-            vx: Math.cos(angle) * v,
-            vy: Math.sin(angle) * v,
-            life: 1,
-            decay: 0.015 + Math.random() * 0.02,
-            size: 2 + Math.random() * 4,
-            color
-        });
-    }
-}
-
-function spawnConfetti() {
-    const colors = ["#ff4c4c", "#4cff4c", "#4cc9f0", "#ffd166", "#ff69b4", "#9b5cff"];
-    for (let i = 0; i < 180; i++) {
-        particles.push({
-            x: Math.random() * canvas.width,
-            y: -20 - Math.random() * 200,
-            vx: (Math.random() - 0.5) * 4,
-            vy: Math.random() * 6 + 2,
-            life: 1,
-            decay: 0.004,
-            size: 4 + Math.random() * 5,
-            color: colors[Math.floor(Math.random() * colors.length)]
-        });
-    }
-}
-
-function addFloatingText(x, y, text, color) {
-    floatingTexts.push({ x, y, text, color, life: 1, vy: -2.5 });
-}
+function spawnParticles(x, y, color, count = 20, speed = 9) { for (let i = 0; i < count; i++) { const a = Math.random()*Math.PI*2, v = Math.random()*speed+2; particles.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v, life: 1, decay: 0.015+Math.random()*0.02, size: 2+Math.random()*4, color }); } }
+function spawnConfetti() { const colors = ["#ff4c4c","#4cff4c","#4cc9f0","#ffd166","#ff69b4","#9b5cff"]; for (let i = 0; i < 180; i++) particles.push({ x: Math.random()*canvas.width, y: -20-Math.random()*200, vx: (Math.random()-0.5)*4, vy: Math.random()*6+2, life: 1, decay: 0.004, size: 4+Math.random()*5, color: colors[Math.floor(Math.random()*colors.length)] }); }
+function addFloatingText(x, y, text, color) { floatingTexts.push({ x, y, text, color, life: 1, vy: -2.5 }); }
+function hexA(hex, a) { const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16); return `rgba(${r},${g},${b},${a})`; }
 
 function drawBackground(t) {
-    const g = ctx.createRadialGradient(
-        canvas.width/2, canvas.height/2, 50,
-        canvas.width/2, canvas.height/2, 1100
-    );
-    g.addColorStop(0, "#141e38");
-    g.addColorStop(0.45, "#0a1020");
-    g.addColorStop(1, "#03050a");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    drawAurora(t, 0.28, "#1f3a6b", canvas.width * 0.3, canvas.height * 0.4, 420, 0.0007);
-    drawAurora(t, 0.22, "#3a1f6b", canvas.width * 0.72, canvas.height * 0.6, 480, -0.0006);
-    drawAurora(t, 0.18, "#0f5c5c", canvas.width * 0.5, canvas.height * 0.15, 360, 0.0009);
-
+    const g = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 50, canvas.width/2, canvas.height/2, 1100);
+    g.addColorStop(0, "#141e38"); g.addColorStop(0.45, "#0a1020"); g.addColorStop(1, "#03050a");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    drawAurora(t, 0.28, "#1f3a6b", canvas.width*0.3, canvas.height*0.4, 420, 0.0007);
+    drawAurora(t, 0.22, "#3a1f6b", canvas.width*0.72, canvas.height*0.6, 480, -0.0006);
+    drawAurora(t, 0.18, "#0f5c5c", canvas.width*0.5, canvas.height*0.15, 360, 0.0009);
     drawHexGrid(t);
-
-    for (const s of starsFar) {
-        s.y += s.speed;
-        if (s.y > canvas.height) { s.y = -5; s.x = Math.random() * canvas.width; }
-        const tw = 0.5 + Math.sin(t * 0.002 + s.tw) * 0.5;
-        ctx.globalAlpha = 0.25 + tw * 0.35;
-        ctx.fillStyle = "#9fd4ff";
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    for (const s of starsNear) {
-        s.y += s.speed;
-        if (s.y > canvas.height) { s.y = -5; s.x = Math.random() * canvas.width; }
-        const tw = 0.5 + Math.sin(t * 0.003 + s.tw) * 0.5;
-        ctx.globalAlpha = 0.4 + tw * 0.5;
-        ctx.fillStyle = "#cfeaff";
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fill();
-    }
+    for (const s of starsFar) { s.y += s.speed; if (s.y > canvas.height) { s.y = -5; s.x = Math.random()*canvas.width; } const tw = 0.5+Math.sin(t*0.002+s.tw)*0.5; ctx.globalAlpha = 0.25+tw*0.35; ctx.fillStyle = "#9fd4ff"; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill(); }
+    for (const s of starsNear) { s.y += s.speed; if (s.y > canvas.height) { s.y = -5; s.x = Math.random()*canvas.width; } const tw = 0.5+Math.sin(t*0.003+s.tw)*0.5; ctx.globalAlpha = 0.4+tw*0.5; ctx.fillStyle = "#cfeaff"; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill(); }
     ctx.globalAlpha = 1;
-
     drawArenaRing(t);
 }
-
-function drawAurora(t, alpha, color, cx, cy, r, speed) {
-    const driftX = Math.cos(t * speed) * 120;
-    const driftY = Math.sin(t * speed * 1.3) * 80;
-    const g = ctx.createRadialGradient(cx + driftX, cy + driftY, 0, cx + driftX, cy + driftY, r);
-    g.addColorStop(0, hexA(color, alpha));
-    g.addColorStop(1, hexA(color, 0));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(cx + driftX, cy + driftY, r, 0, Math.PI * 2);
-    ctx.fill();
-}
-
-function hexA(hex, a) {
-    const r = parseInt(hex.slice(1,3), 16);
-    const g = parseInt(hex.slice(3,5), 16);
-    const b = parseInt(hex.slice(5,7), 16);
-    return `rgba(${r},${g},${b},${a})`;
-}
-
-function drawHexGrid(t) {
-    ctx.save();
-    ctx.globalAlpha = 0.06;
-    ctx.strokeStyle = "#6ec8ff";
-    ctx.lineWidth = 1;
-    const size = 48;
-    const h = size * Math.sqrt(3);
-    for (let row = 0; row * h * 0.5 < canvas.height + h; row++) {
-        for (let col = 0; col * size * 1.5 < canvas.width + size; col++) {
-            const x = col * size * 1.5;
-            const y = row * h + (col % 2 ? h / 2 : 0);
-            drawHexagon(x, y, size * 0.9);
-        }
-    }
-    ctx.restore();
-}
-
-function drawHexagon(x, y, r) {
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-        const a = Math.PI / 3 * i;
-        const px = x + Math.cos(a) * r;
-        const py = y + Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.stroke();
-}
-
+function drawAurora(t, alpha, color, cx, cy, r, speed) { const dx = Math.cos(t*speed)*120, dy = Math.sin(t*speed*1.3)*80; const g = ctx.createRadialGradient(cx+dx, cy+dy, 0, cx+dx, cy+dy, r); g.addColorStop(0, hexA(color, alpha)); g.addColorStop(1, hexA(color, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx+dx, cy+dy, r, 0, Math.PI*2); ctx.fill(); }
+function drawHexGrid(t) { ctx.save(); ctx.globalAlpha = 0.06; ctx.strokeStyle = "#6ec8ff"; ctx.lineWidth = 1; const size = 48, h = size*Math.sqrt(3); for (let row = 0; row*h*0.5 < canvas.height+h; row++) for (let col = 0; col*size*1.5 < canvas.width+size; col++) { const x = col*size*1.5, y = row*h+(col%2?h/2:0); drawHexagon(x, y, size*0.9); } ctx.restore(); }
+function drawHexagon(x, y, r) { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI/3*i, px = x+Math.cos(a)*r, py = y+Math.sin(a)*r; if (i===0) ctx.moveTo(px, py); else ctx.lineTo(px, py); } ctx.closePath(); ctx.stroke(); }
 function drawArenaRing(t) {
-    const cx = canvas.width / 2;
-    const cy = canvas.height / 2;
-    const pulse = 1 + Math.sin(t * 0.002) * 0.015;
-    const r = 500 * pulse;
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, r + 18, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(120,200,255,0.12)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.save();
-    ctx.shadowColor = "rgba(110,200,255,0.8)";
-    ctx.shadowBlur = 30;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(120,200,255,0.45)";
-    ctx.lineWidth = 6;
-    ctx.stroke();
-    ctx.restore();
-
-    const rot = t * 0.0005;
-    for (let i = 0; i < 3; i++) {
-        const a0 = rot + i * (Math.PI * 2 / 3);
-        const a1 = a0 + Math.PI / 6;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, a0, a1);
-        ctx.strokeStyle = "rgba(150,220,255,0.85)";
-        ctx.lineWidth = 4;
-        ctx.stroke();
-    }
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    for (let i = 0; i < 48; i++) {
-        const a = (i / 48) * Math.PI * 2 + t * 0.0002;
-        const long = i % 4 === 0;
-        const len = long ? 22 : 10;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * (r - 10), Math.sin(a) * (r - 10));
-        ctx.lineTo(Math.cos(a) * (r - 10 - len), Math.sin(a) * (r - 10 - len));
-        ctx.strokeStyle = long ? "rgba(150,220,255,0.5)" : "rgba(120,200,255,0.2)";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-    }
-    ctx.restore();
+    const cx = canvas.width/2, cy = canvas.height/2, pulse = 1+Math.sin(t*0.002)*0.015, r = 500*pulse;
+    ctx.beginPath(); ctx.arc(cx, cy, r+18, 0, Math.PI*2); ctx.strokeStyle = "rgba(120,200,255,0.12)"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.save(); ctx.shadowColor = "rgba(110,200,255,0.8)"; ctx.shadowBlur = 30; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.strokeStyle = "rgba(120,200,255,0.45)"; ctx.lineWidth = 6; ctx.stroke(); ctx.restore();
+    const rot = t*0.0005; for (let i = 0; i < 3; i++) { const a0 = rot+i*(Math.PI*2/3), a1 = a0+Math.PI/6; ctx.beginPath(); ctx.arc(cx, cy, r, a0, a1); ctx.strokeStyle = "rgba(150,220,255,0.85)"; ctx.lineWidth = 4; ctx.stroke(); }
+    ctx.save(); ctx.translate(cx, cy); for (let i = 0; i < 48; i++) { const a = (i/48)*Math.PI*2+t*0.0002, long = i%4===0, len = long?22:10; ctx.beginPath(); ctx.moveTo(Math.cos(a)*(r-10), Math.sin(a)*(r-10)); ctx.lineTo(Math.cos(a)*(r-10-len), Math.sin(a)*(r-10-len)); ctx.strokeStyle = long?"rgba(150,220,255,0.5)":"rgba(120,200,255,0.2)"; ctx.lineWidth = 2; ctx.stroke(); } ctx.restore();
 }
-
 function drawHazards(t) {
     for (const h of state.hazards || []) {
-        const pulse = 1 + Math.sin(t * 0.006) * 0.08;
+        const pulse = 1+Math.sin(t*0.006)*0.08;
         if (h.type === "heal") {
-            const grad = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, h.r * pulse);
-            grad.addColorStop(0, "rgba(76,255,140,0.45)");
-            grad.addColorStop(0.6, "rgba(76,255,140,0.15)");
-            grad.addColorStop(1, "rgba(76,255,140,0)");
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(h.x, h.y, h.r * pulse, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.strokeStyle = "rgba(76,255,140,0.9)";
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.arc(h.x, h.y, h.r * pulse, 0, Math.PI * 2);
-            ctx.stroke();
-
-            ctx.strokeStyle = "rgba(255,255,255,0.65)";
-            ctx.lineWidth = 6;
-            ctx.beginPath();
-            ctx.moveTo(h.x - 18, h.y);
-            ctx.lineTo(h.x + 18, h.y);
-            ctx.moveTo(h.x, h.y - 18);
-            ctx.lineTo(h.x, h.y + 18);
-            ctx.stroke();
+            const grad = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, h.r*pulse);
+            grad.addColorStop(0, "rgba(76,255,140,0.45)"); grad.addColorStop(0.6, "rgba(76,255,140,0.15)"); grad.addColorStop(1, "rgba(76,255,140,0)");
+            ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(h.x, h.y, h.r*pulse, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = "rgba(76,255,140,0.9)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(h.x, h.y, h.r*pulse, 0, Math.PI*2); ctx.stroke();
+            ctx.strokeStyle = "rgba(255,255,255,0.65)"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(h.x-18, h.y); ctx.lineTo(h.x+18, h.y); ctx.moveTo(h.x, h.y-18); ctx.lineTo(h.x, h.y+18); ctx.stroke();
         } else if (h.type === "meteor") {
-            ctx.save();
-            ctx.strokeStyle = "rgba(255,70,70,0.95)";
-            ctx.shadowColor = "rgba(255,70,70,0.9)";
-            ctx.shadowBlur = 20;
-            ctx.lineWidth = 4;
-            ctx.setLineDash([12, 10]);
-            ctx.lineDashOffset = -t * 0.05;
-            ctx.beginPath();
-            ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-
-            const fall = (Math.sin(t * 0.01) * 0.5 + 0.5);
-            const mY = h.y - 700 * (1 - fall);
-            const grad = ctx.createLinearGradient(h.x, mY - 120, h.x, mY + 20);
-            grad.addColorStop(0, "rgba(255,180,60,0)");
-            grad.addColorStop(1, "rgba(255,120,40,1)");
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(h.x, mY, 34, 0, Math.PI * 2);
-            ctx.fill();
-
-            for (let i = 0; i < 6; i++) {
-                const ty = mY + i * 20;
-                ctx.globalAlpha = 0.6 - i * 0.09;
-                ctx.fillStyle = "#ff9c3a";
-                ctx.beginPath();
-                ctx.arc(h.x + (Math.random()-0.5)*10, ty, 6 - i * 0.7, 0, Math.PI * 2);
-                ctx.fill();
-            }
+            ctx.save(); ctx.strokeStyle = "rgba(255,70,70,0.95)"; ctx.shadowColor = "rgba(255,70,70,0.9)"; ctx.shadowBlur = 20; ctx.lineWidth = 4; ctx.setLineDash([12,10]); ctx.lineDashOffset = -t*0.05; ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI*2); ctx.stroke(); ctx.restore();
+            const fall = Math.sin(t*0.01)*0.5+0.5, mY = h.y-700*(1-fall);
+            const grad = ctx.createLinearGradient(h.x, mY-120, h.x, mY+20); grad.addColorStop(0, "rgba(255,180,60,0)"); grad.addColorStop(1, "rgba(255,120,40,1)");
+            ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(h.x, mY, 34, 0, Math.PI*2); ctx.fill();
+            for (let i = 0; i < 6; i++) { const ty = mY+i*20; ctx.globalAlpha = 0.6-i*0.09; ctx.fillStyle = "#ff9c3a"; ctx.beginPath(); ctx.arc(h.x+(Math.random()-0.5)*10, ty, 6-i*0.7, 0, Math.PI*2); ctx.fill(); }
             ctx.globalAlpha = 1;
         }
     }
 }
-
 function drawPlayers(t) {
     for (const [name, p] of Object.entries(state.players || {})) {
-        const dead = p.hp <= 0;
-        const bob = Math.sin(t * 0.005 + name.length) * 5;
-        const y = p.y + bob;
-
-        ctx.save();
-        ctx.globalAlpha = 0.35;
-        ctx.fillStyle = "#000";
-        ctx.beginPath();
-        ctx.ellipse(p.x, p.y + 42, 42, 12, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
+        const dead = p.hp <= 0, bob = Math.sin(t*0.005+name.length)*5, y = p.y+bob;
+        ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(p.x, p.y+42, 42, 12, 0, 0, Math.PI*2); ctx.fill(); ctx.restore();
         if (!trails[name]) trails[name] = [];
         trails[name].push({ x: p.x, y, life: 1 });
         if (trails[name].length > 12) trails[name].shift();
-
-        for (let i = 0; i < trails[name].length; i++) {
-            const tr = trails[name][i];
-            const a = (i / trails[name].length) * (dead ? 0.08 : 0.3);
-            ctx.globalAlpha = a;
-            ctx.fillStyle = p.color;
-            ctx.beginPath();
-            ctx.arc(tr.x, tr.y, 16 + i * 1.2, 0, Math.PI * 2);
-            ctx.fill();
-        }
+        for (let i = 0; i < trails[name].length; i++) { const tr = trails[name][i], a = (i/trails[name].length)*(dead?0.08:0.3); ctx.globalAlpha = a; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(tr.x, tr.y, 16+i*1.2, 0, Math.PI*2); ctx.fill(); }
         ctx.globalAlpha = dead ? 0.25 : 1;
-
-        if (!dead) {
-            const aura = ctx.createRadialGradient(p.x, y, 0, p.x, y, 90);
-            aura.addColorStop(0, hexA(p.color, 0.35));
-            aura.addColorStop(1, hexA(p.color, 0));
-            ctx.fillStyle = aura;
-            ctx.beginPath();
-            ctx.arc(p.x, y, 90, 0, Math.PI * 2);
-            ctx.fill();
-        }
-
-        if (p.shield > 0) {
-            const shimmer = 0.6 + Math.sin(t * 0.01) * 0.3;
-            ctx.save();
-            ctx.shadowColor = "#4cc9f0";
-            ctx.shadowBlur = 20;
-            ctx.beginPath();
-            ctx.arc(p.x, y, 58, 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(76,201,240,${shimmer})`;
-            ctx.lineWidth = 5;
-            ctx.stroke();
-            ctx.restore();
-            ctx.beginPath();
-            ctx.arc(p.x, y, 58, 0, Math.PI * 2);
-            ctx.fillStyle = "rgba(76,201,240,0.08)";
-            ctx.fill();
-        }
-
-        if (p.poison > 0) {
-            ctx.save();
-            ctx.strokeStyle = "#8aff6b";
-            ctx.shadowColor = "#8aff6b";
-            ctx.shadowBlur = 16;
-            ctx.lineWidth = 3;
-            ctx.setLineDash([6, 8]);
-            ctx.lineDashOffset = -t * 0.05;
-            ctx.beginPath();
-            ctx.arc(p.x, y, 48, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-            ctx.setLineDash([]);
-        }
-
+        if (!dead) { const aura = ctx.createRadialGradient(p.x, y, 0, p.x, y, 90); aura.addColorStop(0, hexA(p.color, 0.35)); aura.addColorStop(1, hexA(p.color, 0)); ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(p.x, y, 90, 0, Math.PI*2); ctx.fill(); }
+        if (p.shield > 0) { const shimmer = 0.6+Math.sin(t*0.01)*0.3; ctx.save(); ctx.shadowColor = "#4cc9f0"; ctx.shadowBlur = 20; ctx.beginPath(); ctx.arc(p.x, y, 58, 0, Math.PI*2); ctx.strokeStyle = `rgba(76,201,240,${shimmer})`; ctx.lineWidth = 5; ctx.stroke(); ctx.restore(); ctx.beginPath(); ctx.arc(p.x, y, 58, 0, Math.PI*2); ctx.fillStyle = "rgba(76,201,240,0.08)"; ctx.fill(); }
+        if (p.poison > 0) { ctx.save(); ctx.strokeStyle = "#8aff6b"; ctx.shadowColor = "#8aff6b"; ctx.shadowBlur = 16; ctx.lineWidth = 3; ctx.setLineDash([6,8]); ctx.lineDashOffset = -t*0.05; ctx.beginPath(); ctx.arc(p.x, y, 48, 0, Math.PI*2); ctx.stroke(); ctx.restore(); ctx.setLineDash([]); }
         const flash = flashPlayers[name] || 0;
-        ctx.save();
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 35 + flash * 45;
-        ctx.beginPath();
-        ctx.arc(p.x, y, 42, 0, Math.PI * 2);
-        ctx.fillStyle = flash > 0.3 ? "#ffffff" : p.color;
-        ctx.fill();
-        ctx.restore();
-
-        ctx.beginPath();
-        ctx.arc(p.x, y, 42, 0, Math.PI * 2);
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = "#ffffff";
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(p.x, y, 34, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(255,255,255,0.35)";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        ctx.font = "34px sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(CLASS_ICONS[p.class] || "❔", p.x, y + 2);
-        ctx.textBaseline = "alphabetic";
-
-        const badgeY = y - 130;
-        const badgeText = CLASS_NAMES[p.class] || "FIGHTER";
-        ctx.font = "bold 13px sans-serif";
-        const bw2 = ctx.measureText(badgeText).width + 18;
-        ctx.fillStyle = hexA(p.color, 0.85);
-        roundRect(p.x - bw2/2, badgeY, bw2, 22, 11);
-        ctx.fill();
-        ctx.fillStyle = "#0b0f1a";
-        ctx.fillText(badgeText, p.x, badgeY + 16);
-
-        ctx.fillStyle = "#fff";
-        ctx.font = "bold 22px sans-serif";
-        ctx.fillText(name, p.x, y - 80);
-
-        const targetHp = Math.max(0, p.hp);
-        if (hpDisplay[name] === undefined) hpDisplay[name] = targetHp;
-        hpDisplay[name] += (targetHp - hpDisplay[name]) * 0.2;
-        const hpPct = hpDisplay[name] / p.max_hp;
-
-        const barW = 110;
-        const barX = p.x - barW / 2;
-        const barY = y - 112;
-        ctx.fillStyle = "rgba(0,0,0,0.75)";
-        roundRect(barX, barY, barW, 14, 7);
-        ctx.fill();
-
+        ctx.save(); ctx.shadowColor = p.color; ctx.shadowBlur = 35+flash*45; ctx.beginPath(); ctx.arc(p.x, y, 42, 0, Math.PI*2); ctx.fillStyle = flash > 0.3 ? "#ffffff" : p.color; ctx.fill(); ctx.restore();
+        ctx.beginPath(); ctx.arc(p.x, y, 42, 0, Math.PI*2); ctx.lineWidth = 4; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x, y, 34, 0, Math.PI*2); ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.font = "34px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(CLASS_ICONS[p.class] || "❔", p.x, y+2); ctx.textBaseline = "alphabetic";
+        const badgeY = y-130, badgeText = CLASS_NAMES[p.class] || "FIGHTER";
+        ctx.font = "bold 13px sans-serif"; const bw2 = ctx.measureText(badgeText).width+18;
+        ctx.fillStyle = hexA(p.color, 0.85); roundRect(p.x-bw2/2, badgeY, bw2, 22, 11); ctx.fill();
+        ctx.fillStyle = "#0b0f1a"; ctx.fillText(badgeText, p.x, badgeY+16);
+        ctx.fillStyle = "#fff"; ctx.font = "bold 22px sans-serif"; ctx.fillText(name, p.x, y-80);
+        const targetHp = Math.max(0, p.hp); if (hpDisplay[name] === undefined) hpDisplay[name] = targetHp;
+        hpDisplay[name] += (targetHp-hpDisplay[name])*0.2;
+        const hpPct = hpDisplay[name]/p.max_hp, barW = 110, barX = p.x-barW/2, barY = y-112;
+        ctx.fillStyle = "rgba(0,0,0,0.75)"; roundRect(barX, barY, barW, 14, 7); ctx.fill();
         const hpColor = hpPct > 0.5 ? "#4cff4c" : hpPct > 0.2 ? "#ffd166" : "#ff4c4c";
-        ctx.save();
-        ctx.shadowColor = hpColor;
-        ctx.shadowBlur = 14;
-        ctx.fillStyle = hpColor;
-        roundRect(barX + 2, barY + 2, Math.max(0, (barW - 4) * hpPct), 10, 5);
-        ctx.fill();
-        ctx.restore();
-
-        ctx.strokeStyle = "rgba(0,0,0,0.5)";
-        ctx.lineWidth = 1;
-        for (let i = 1; i < 4; i++) {
-            const x = barX + (barW / 4) * i;
-            ctx.beginPath();
-            ctx.moveTo(x, barY + 1);
-            ctx.lineTo(x, barY + 13);
-            ctx.stroke();
-        }
-
-        ctx.fillStyle = "#fff";
-        ctx.font = "13px sans-serif";
-        ctx.fillText(`${Math.max(0, Math.round(p.hp))} HP`, p.x, y - 118);
-
-        const statuses = [];
-        if (p.shield > 0) statuses.push(`🛡 ${p.shield}`);
-        if (p.poison > 0) statuses.push(`☠ ${p.poison}`);
-        if (statuses.length) {
-            ctx.font = "13px sans-serif";
-            ctx.fillStyle = "#ffe082";
-            ctx.fillText(statuses.join("  "), p.x, y + 78);
-        }
-
+        ctx.save(); ctx.shadowColor = hpColor; ctx.shadowBlur = 14; ctx.fillStyle = hpColor; roundRect(barX+2, barY+2, Math.max(0,(barW-4)*hpPct), 10, 5); ctx.fill(); ctx.restore();
+        ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 1;
+        for (let i = 1; i < 4; i++) { const x = barX+(barW/4)*i; ctx.beginPath(); ctx.moveTo(x, barY+1); ctx.lineTo(x, barY+13); ctx.stroke(); }
+        ctx.fillStyle = "#fff"; ctx.font = "13px sans-serif"; ctx.fillText(`${Math.max(0, Math.round(p.hp))} HP`, p.x, y-118);
+        const statuses = []; if (p.shield > 0) statuses.push(`🛡 ${p.shield}`); if (p.poison > 0) statuses.push(`☠ ${p.poison}`);
+        if (statuses.length) { ctx.font = "13px sans-serif"; ctx.fillStyle = "#ffe082"; ctx.fillText(statuses.join("  "), p.x, y+78); }
         ctx.globalAlpha = 1;
     }
 }
-
-function roundRect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-}
-
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x+r, y); ctx.arcTo(x+w, y, x+w, y+h, r); ctx.arcTo(x+w, y+h, x, y+h, r); ctx.arcTo(x, y+h, x, y, r); ctx.arcTo(x, y, x+w, y, r); ctx.closePath(); }
 function drawFX(t) {
-    for (const e of ambientEmbers) {
-        e.x += e.vx;
-        e.y += e.vy;
-        e.life -= 0.003;
-        if (e.life <= 0 || e.y < -10) {
-            e.x = Math.random() * canvas.width;
-            e.y = canvas.height + 10;
-            e.life = 1;
-        }
-        ctx.globalAlpha = e.life * 0.55;
-        ctx.fillStyle = "#ff9c3a";
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
-        ctx.fill();
-    }
+    for (const e of ambientEmbers) { e.x += e.vx; e.y += e.vy; e.life -= 0.003; if (e.life <= 0 || e.y < -10) { e.x = Math.random()*canvas.width; e.y = canvas.height+10; e.life = 1; } ctx.globalAlpha = e.life*0.55; ctx.fillStyle = "#ff9c3a"; ctx.beginPath(); ctx.arc(e.x, e.y, e.size, 0, Math.PI*2); ctx.fill(); }
     ctx.globalAlpha = 1;
-
-    for (let i = particles.length - 1; i >= 0; i--) {
-        const pt = particles[i];
-        pt.x += pt.vx;
-        pt.y += pt.vy;
-        pt.vy += 0.25;
-        pt.life -= pt.decay;
-        if (pt.life <= 0) { particles.splice(i, 1); continue; }
-        ctx.globalAlpha = pt.life;
-        ctx.save();
-        ctx.shadowColor = pt.color;
-        ctx.shadowBlur = 12;
-        ctx.fillStyle = pt.color;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-    }
+    for (let i = particles.length-1; i >= 0; i--) { const pt = particles[i]; pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.25; pt.life -= pt.decay; if (pt.life <= 0) { particles.splice(i, 1); continue; } ctx.globalAlpha = pt.life; ctx.save(); ctx.shadowColor = pt.color; ctx.shadowBlur = 12; ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI*2); ctx.fill(); ctx.restore(); }
     ctx.globalAlpha = 1;
-
-    for (let i = deathBursts.length - 1; i >= 0; i--) {
-        const b = deathBursts[i];
-        b.life -= 0.03;
-        if (b.life <= 0) { deathBursts.splice(i, 1); continue; }
-        ctx.globalAlpha = b.life;
-        ctx.save();
-        ctx.shadowColor = b.color;
-        ctx.shadowBlur = 25;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, 42 + (1 - b.life) * 70, 0, Math.PI * 2);
-        ctx.strokeStyle = b.color;
-        ctx.lineWidth = 4;
-        ctx.stroke();
-        ctx.restore();
-    }
+    for (let i = deathBursts.length-1; i >= 0; i--) { const b = deathBursts[i]; b.life -= 0.03; if (b.life <= 0) { deathBursts.splice(i, 1); continue; } ctx.globalAlpha = b.life; ctx.save(); ctx.shadowColor = b.color; ctx.shadowBlur = 25; ctx.beginPath(); ctx.arc(b.x, b.y, 42+(1-b.life)*70, 0, Math.PI*2); ctx.strokeStyle = b.color; ctx.lineWidth = 4; ctx.stroke(); ctx.restore(); }
     ctx.globalAlpha = 1;
-
-    for (let i = floatingTexts.length - 1; i >= 0; i--) {
-        const ft = floatingTexts[i];
-        ft.y += ft.vy;
-        ft.vy *= 0.96;
-        ft.life -= 0.018;
-        if (ft.life <= 0) { floatingTexts.splice(i, 1); continue; }
-        ctx.globalAlpha = ft.life;
-        ctx.save();
-        ctx.shadowColor = ft.color;
-        ctx.shadowBlur = 16;
-        ctx.font = "bold 30px sans-serif";
-        ctx.fillStyle = ft.color;
-        ctx.textAlign = "center";
-        ctx.fillText(ft.text, ft.x, ft.y);
-        ctx.restore();
-    }
+    for (let i = floatingTexts.length-1; i >= 0; i--) { const ft = floatingTexts[i]; ft.y += ft.vy; ft.vy *= 0.96; ft.life -= 0.018; if (ft.life <= 0) { floatingTexts.splice(i, 1); continue; } ctx.globalAlpha = ft.life; ctx.save(); ctx.shadowColor = ft.color; ctx.shadowBlur = 16; ctx.font = "bold 30px sans-serif"; ctx.fillStyle = ft.color; ctx.textAlign = "center"; ctx.fillText(ft.text, ft.x, ft.y); ctx.restore(); }
     ctx.globalAlpha = 1;
-
-    for (const name of Object.keys(flashPlayers)) {
-        flashPlayers[name] -= 0.08;
-        if (flashPlayers[name] <= 0) delete flashPlayers[name];
-    }
+    for (const name of Object.keys(flashPlayers)) { flashPlayers[name] -= 0.08; if (flashPlayers[name] <= 0) delete flashPlayers[name]; }
 }
-
 function draw(t) {
     drawBackground(t);
-
-    ctx.save();
-    if (shake > 0) {
-        ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
-        shake *= 0.88;
-    }
-
-    drawHazards(t);
-    drawPlayers(t);
-    drawFX(t);
-    ctx.restore();
-
-    if (state.status === "active" && state.roundEndsAt) {
-        const remaining = Math.max(0, Math.floor(state.roundEndsAt - Date.now()/1000));
-        timerEl.innerText = `⏱ ${remaining}s`;
-        if (remaining <= 15) timerEl.classList.add("urgent");
-        else timerEl.classList.remove("urgent");
-    } else if (state.status !== "active") {
-        timerEl.innerText = "";
-        timerEl.classList.remove("urgent");
-    }
-
+    ctx.save(); if (shake > 0) { ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake); shake *= 0.88; }
+    drawHazards(t); drawPlayers(t); drawFX(t); ctx.restore();
+    if (state.status === "active" && state.roundEndsAt) { const remaining = Math.max(0, Math.floor(state.roundEndsAt - Date.now()/1000)); timerEl.innerText = `⏱ ${remaining}s`; if (remaining <= 15) timerEl.classList.add("urgent"); else timerEl.classList.remove("urgent"); }
+    else { timerEl.innerText = ""; timerEl.classList.remove("urgent"); }
     requestAnimationFrame(draw);
 }
-
-connect();
-updateStatus();
-requestAnimationFrame(draw);
-
-let currentVersion = null;
-async function checkVersion() {
-    try {
-        const r = await fetch(`${ARENA_BASE}/version`, { cache: 'no-store' });
-        const data = await r.json();
-        if (currentVersion === null) {
-            currentVersion = data.v;
-        } else if (data.v !== currentVersion) {
-            console.log("arena.html changed — reloading");
-            location.reload();
-        }
-    } catch (e) {}
-}
-setInterval(checkVersion, 2000);
-checkVersion();
+connect(); updateStatus(); requestAnimationFrame(draw);
 </script>
 </body>
 </html>
