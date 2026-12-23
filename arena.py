@@ -10,7 +10,7 @@ PORT = int(os.getenv("PORT", "8080"))
 
 ROUND_SECONDS = 90
 AUTO_RESET_SECONDS = 1800
-MIN_PLAYERS = 10
+MIN_PLAYERS = 5
 
 ARENA_CLASSES = {
     "brute":    {"hp": 120, "dmg": (15, 30), "color": "#ff7b54", "icon": "🛡️"},
