@@ -26,8 +26,8 @@ ATTACK_CD = 4
 HEAVY_CD = 20
 DODGE_CD = 15
 
-BOSS_ATTACK_INTERVAL = 6     # boss hits a random player every 6 seconds
-BOSS_SPECIAL_INTERVAL = 25   # boss does a big telegraphed attack every 25s
+BOSS_ATTACK_INTERVAL = 20     # boss hits a random player every 6 seconds
+BOSS_SPECIAL_INTERVAL = 40   # boss does a big telegraphed attack every 25s
 SPECIAL_WARN_WINDOW = 4      # seconds between warning and hit
 
 
@@ -205,7 +205,7 @@ class BossServer:
         # Any player action also joins automatically if they aren't in yet
         if cmd in ("attack", "heavy", "dodge", "heal") and user not in self.app["players"]:
             self.app["players"][user] = {
-                "hp": 100, "max_hp": 100,
+                "hp": 300, "max_hp": 300,
                 "color": random.choice(["#ff7b54", "#4cff8c", "#4cc9f0", "#9b5cff", "#ffd166", "#ff69b4"]),
                 "damage_dealt": 0, "shield": 0, "dodging": False, "dead": False,
             }
