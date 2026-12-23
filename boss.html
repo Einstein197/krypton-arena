@@ -46,7 +46,7 @@
     .pcard {
         background: rgba(5, 10, 20, 0.78); border-left: 5px solid #4cc9f0;
         padding: 8px 14px; border-radius: 10px;
-        font-size: 18px; font-weight: 700;
+        font-size: 26px; font-weight: 700;
         display: flex; justify-content: space-between; align-items: center;
         backdrop-filter: blur(8px);
     }
@@ -228,7 +228,7 @@ function updateHUD() {
         const hpPct = Math.max(0, p.hp) / p.max_hp * 100;
         return `<div class="${cls}" style="border-left-color:${p.color}">
             <span>${p.weapon_icon || ''}${p.armor_icon || ''} ${name}${p.dodging ? ' 💨' : ''}${p.shield > 0 ? ' 🛡️' : ''}</span>
-            <span style="font-size:220px; "color:${hpPct > 50 ? '#4cff4c' : hpPct > 25 ? '#ffd166' : '#ff4c4c'}">${Math.round(p.hp)} HP</span>
+            <span style="font-size:22px; "color:${hpPct > 50 ? '#4cff4c' : hpPct > 25 ? '#ffd166' : '#ff4c4c'}">${Math.round(p.hp)} HP</span>
         </div>`;
     }).join('');
 
