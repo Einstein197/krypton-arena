@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import os
 import random
 import time
@@ -209,6 +210,9 @@ class BossServer:
                 "damage_dealt": 0, "shield": 0, "dodging": False, "dead": False,
             }
             self.add_event(f"⚔️ {user} joined the fight!", "#4cc9f0")
+            # Start the round as soon as enough players have joined
+            if self.app["state"]["status"] == "waiting" and len(self.app["players"]) >= MIN_PLAYERS:
+                self._start_round()
 
         # JOIN explicit
         if cmd == "join":
@@ -388,13 +392,17 @@ class BossServer:
         path = os.path.join(BASE_DIR, "boss.html")
         if not os.path.exists(path):
             return web.Response(text="boss.html not found", status=404)
-        return web.FileResponse(path)
+        # no-cache so browsers/OBS always revalidate and pick up new versions
+        return web.FileResponse(path, headers={"Cache-Control": "no-cache"})
 
     async def version_handler(self, request):
+        # Hash of the file contents: changes only when boss.html really changes
         try:
-            return web.json_response({"v": os.path.getmtime(os.path.join(BASE_DIR, "boss.html"))})
+            with open(os.path.join(BASE_DIR, "boss.html"), "rb") as f:
+                v = hashlib.md5(f.read()).hexdigest()
+            return web.json_response({"v": v}, headers={"Cache-Control": "no-store"})
         except OSError:
-            return web.json_response({"v": 0})
+            return web.json_response({"v": "0"})
 
 
 def create_app():
