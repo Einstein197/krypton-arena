@@ -9,8 +9,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HOST = "0.0.0.0"
 PORT = int(os.getenv("PORT", "8080"))
 
-ROUND_SECONDS = 180          # 3 minutes to kill the boss
-RESET_DELAY = 20             # 20s after a round ends before new boss spawns
+ROUND_SECONDS = 300          # 5 minutes to kill the boss
+RESET_DELAY = 1800             # 30 minutes after a round ends before new boss spawns
 MIN_PLAYERS = 1              # boss fight works even with 1 player
 
 # --- Boss roster (cycles through them) ---
@@ -26,7 +26,7 @@ ATTACK_CD = 4
 HEAVY_CD = 20
 DODGE_CD = 15
 
-BOSS_ATTACK_INTERVAL = 60     # boss hits a random player every 6 seconds
+BOSS_ATTACK_INTERVAL = 60     # boss hits a random player every 60 seconds
 BOSS_SPECIAL_INTERVAL = 300   # boss does a big telegraphed attack every 25s
 SPECIAL_WARN_WINDOW = 4      # seconds between warning and hit
 
