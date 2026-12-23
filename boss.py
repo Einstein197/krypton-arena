@@ -1,10 +1,11 @@
 import asyncio
 import hashlib
 import hmac
+import json
 import os
 import random
 import time
-from aiohttp import web
+from aiohttp import web, WSMsgType
 
 import shop_items as shop
 
@@ -12,31 +13,27 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HOST = "0.0.0.0"
 PORT = int(os.getenv("PORT", "8080"))
 
-ROUND_SECONDS = 180          # 3 minutes to kill the boss
-RESET_DELAY = 20             # 20s after a round ends before new boss spawns
-MIN_PLAYERS = 1              # boss fight works even with 1 player
+ROUND_SECONDS = 180
+RESET_DELAY = 20
+MIN_PLAYERS = 1
 BASE_PLAYER_HP = 100
 
-# Shared secret between the Twitch bot and this server (set with: fly secrets set BOSS_SECRET=...).
-# When set, every /command request must carry it, and player gear is only trusted then.
 BOSS_SECRET = os.getenv("BOSS_SECRET", "")
 
-# --- Boss roster (cycles through them) ---
 BOSSES = [
-    {"name": "Kraken",     "hp": 3000, "icon": "🐙", "color": "#9b5cff", "attack_dmg": 20, "special_dmg": 60},
-    {"name": "Volcano",    "hp": 4500, "icon": "🌋", "color": "#ff5c2b", "attack_dmg": 25, "special_dmg": 70},
-    {"name": "Frost Titan","hp": 6000, "icon": "🧊", "color": "#4cc9f0", "attack_dmg": 30, "special_dmg": 80},
-    {"name": "Shadow Lord","hp": 8000, "icon": "👿", "color": "#a020f0", "attack_dmg": 35, "special_dmg": 90},
-    {"name": "Golden Dragon","hp":10000,"icon": "🐉", "color": "#ffd166", "attack_dmg": 40, "special_dmg":100},
+    {"name": "Kraken",        "hp": 3000,  "icon": "🐙", "color": "#9b5cff", "attack_dmg": 20, "special_dmg": 60},
+    {"name": "Volcano",       "hp": 4500,  "icon": "🌋", "color": "#ff5c2b", "attack_dmg": 25, "special_dmg": 70},
+    {"name": "Frost Titan",   "hp": 6000,  "icon": "🧊", "color": "#4cc9f0", "attack_dmg": 30, "special_dmg": 80},
+    {"name": "Shadow Lord",   "hp": 8000,  "icon": "👿", "color": "#a020f0", "attack_dmg": 35, "special_dmg": 90},
+    {"name": "Golden Dragon", "hp": 10000, "icon": "🐉", "color": "#ffd166", "attack_dmg": 40, "special_dmg": 100},
 ]
 
 ATTACK_CD = 4
 HEAVY_CD = 20
 DODGE_CD = 15
-
-BOSS_ATTACK_INTERVAL = 6     # boss hits a random player every 6 seconds
-BOSS_SPECIAL_INTERVAL = 25   # boss does a big telegraphed attack every 25s
-SPECIAL_WARN_WINDOW = 4      # seconds between warning and hit
+BOSS_ATTACK_INTERVAL = 6
+BOSS_SPECIAL_INTERVAL = 25
+SPECIAL_WARN_WINDOW = 4
 
 
 @web.middleware
@@ -49,7 +46,7 @@ async def cors_middleware(request, handler):
         except web.HTTPException as e:
             resp = e
     resp.headers["Access-Control-Allow-Origin"] = "*"
-    resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Boss-Secret"
     resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     return resp
 
@@ -58,14 +55,9 @@ class BossServer:
     def __init__(self):
         self.app = web.Application(middlewares=[cors_middleware])
         self.app["ws_clients"] = set()
-        self.app["players"] = {}       # name -> {hp, max_hp, color, damage_dealt, shield, stunned, dead, ...}
+        self.app["players"] = {}
         self.app["boss"] = self._make_boss(0)
-        self.app["state"] = {
-            "status": "waiting",       # waiting | active | won | lost | cooldown
-            "roundEndsAt": 0,
-            "result": None,
-            "round": 0,
-        }
+        self.app["state"] = {"status": "waiting", "roundEndsAt": 0, "result": None, "round": 0}
         self.app["events"] = []
         self.app["event_id"] = 0
         self.app["last_action"] = {}
@@ -74,18 +66,22 @@ class BossServer:
         self._tick_task = None
         self._reset_task = None
 
+        # phone share overlay state
+        self.app["phone_ws"] = None
+        self.app["viewer_ws"] = set()
+        self.app["phone_online"] = False
+
     def _make_boss(self, idx):
         b = dict(BOSSES[idx % len(BOSSES)])
         b["hp"] = b["hp"]
         b["max_hp"] = b["hp"]
         b["index"] = idx
-        b["state"] = "idle"          # idle | attacking | special_warn | special_hit | dead
+        b["state"] = "idle"
         b["attack_warn_until"] = 0
         b["special_target"] = None
         b["last_hit_by"] = None
         return b
 
-    # ---------- event log ----------
     def add_event(self, text, color="#4cc9f0"):
         self.app["event_id"] += 1
         self.app["events"].append({"id": self.app["event_id"], "text": text, "color": color})
@@ -100,6 +96,7 @@ class BossServer:
             "players": self.app["players"],
             "events": self.app["events"][-10:],
             "round": self.app["state"]["round"],
+            "phone_online": self.app["phone_online"],
         }
 
     async def broadcast(self):
@@ -115,7 +112,6 @@ class BossServer:
         for ws in dead:
             self.app["ws_clients"].discard(ws)
 
-    # ---------- websocket ----------
     async def ws_handler(self, request):
         ws = web.WebSocketResponse()
         await ws.prepare(request)
@@ -130,9 +126,69 @@ class BossServer:
             self.app["ws_clients"].discard(ws)
         return ws
 
+    # ---------- phone screen share signaling ----------
+    async def phone_ws_handler(self, request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        self.app["phone_ws"] = ws
+        self.app["phone_online"] = True
+        self.add_event("📱 Phone screen connected!", "#4cff8c")
+        await self.broadcast()
+
+        # Tell any waiting viewers to expect an offer
+        for viewer in list(self.app["viewer_ws"]):
+            try:
+                await ws.send_str(json.dumps({"type": "viewer_joined"}))
+                break
+            except Exception:
+                pass
+
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.TEXT:
+                    for viewer in list(self.app["viewer_ws"]):
+                        try:
+                            await viewer.send_str(msg.data)
+                        except Exception:
+                            self.app["viewer_ws"].discard(viewer)
+        except Exception:
+            pass
+        finally:
+            self.app["phone_ws"] = None
+            self.app["phone_online"] = False
+            self.add_event("📱 Phone screen disconnected.", "#ffd166")
+            await self.broadcast()
+        return ws
+
+    async def viewer_ws_handler(self, request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        self.app["viewer_ws"].add(ws)
+
+        if self.app["phone_ws"] is not None:
+            try:
+                await self.app["phone_ws"].send_str(json.dumps({"type": "viewer_joined"}))
+            except Exception:
+                pass
+
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.TEXT and self.app["phone_ws"] is not None:
+                    try:
+                        await self.app["phone_ws"].send_str(msg.data)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        finally:
+            self.app["viewer_ws"].discard(ws)
+        return ws
+
+    async def phone_status_handler(self, request):
+        return web.json_response({"online": self.app["phone_online"]})
+
     # ---------- gear ----------
     def _sync_gear(self, user, gear):
-        """Apply a player's weapon/armor (sent by the authenticated bot)."""
         p = self.app["players"].get(user)
         if not p or not isinstance(gear, dict):
             return
@@ -147,10 +203,9 @@ class BossServer:
         if new_max != old_max:
             p["max_hp"] = new_max
             if not p["dead"]:
-                # bought armor mid-fight: the extra HP is granted right away
                 p["hp"] = min(new_max, p["hp"] + max(0, new_max - old_max))
 
-    # ---------- damage helpers ----------
+    # ---------- damage ----------
     def _apply_boss_damage(self, user, dmg, heavy=False):
         boss = self.app["boss"]
         if boss["hp"] <= 0:
@@ -197,7 +252,6 @@ class BossServer:
         st["round"] += 1
         self.add_event(message, "#ffd166" if won else "#ff4c4c")
         self.app["boss"]["state"] = "dead" if won else "idle"
-        # stop timer
         if self._reset_task:
             self._reset_task.cancel()
         self._reset_task = asyncio.create_task(self._reset_after(RESET_DELAY))
@@ -206,7 +260,7 @@ class BossServer:
         await asyncio.sleep(seconds)
         print("🔄 Boss reset — new boss incoming.")
         self._new_round()
-        await self.broadcast()   # push the new boss to every connected overlay
+        await self.broadcast()
 
     def _new_round(self):
         st = self.app["state"]
@@ -220,7 +274,6 @@ class BossServer:
         self.app["boss_cooldowns"] = {"next_attack": 0, "next_special": 0, "special_target": None}
         self.add_event(f"⚔️ New boss incoming: {self.app['boss']['icon']} {self.app['boss']['name']}!", self.app["boss"]["color"])
 
-    # ---------- command handler ----------
     async def command_handler(self, request):
         gear = None
         if BOSS_SECRET:
@@ -228,7 +281,7 @@ class BossServer:
                 return web.json_response({"ok": False, "error": "unauthorized"}, status=403)
             trusted = True
         else:
-            trusted = False   # no secret configured: gear is ignored so nobody can fake it
+            trusted = False
         try:
             data = await request.json()
         except Exception:
@@ -244,7 +297,6 @@ class BossServer:
         if trusted:
             gear = data.get("gear")
 
-        # Any player action also joins automatically if they aren't in yet
         if cmd in ("attack", "heavy", "dodge", "heal") and user not in self.app["players"]:
             self.app["players"][user] = {
                 "hp": 100, "max_hp": 100,
@@ -252,15 +304,12 @@ class BossServer:
                 "damage_dealt": 0, "shield": 0, "dodging": False, "dead": False,
             }
             self.add_event(f"⚔️ {user} joined the fight!", "#4cc9f0")
-            # Start the round as soon as enough players have joined
             if self.app["state"]["status"] == "waiting" and len(self.app["players"]) >= MIN_PLAYERS:
                 self._start_round()
 
-        # Keep weapon/armor up to date (also picks up purchases made mid-fight)
         if cmd in ("attack", "heavy", "dodge", "heal") and user in self.app["players"]:
             self._sync_gear(user, gear)
 
-        # JOIN explicit
         if cmd == "join":
             if user in self.app["players"]:
                 return err("already joined")
@@ -376,7 +425,6 @@ class BossServer:
         }
         self.add_event(f"⚔️ Fight starts against {self.app['boss']['icon']} {self.app['boss']['name']}!", "#ff4c4c")
 
-    # ---------- background tick loop ----------
     async def _tick_loop(self):
         while True:
             await asyncio.sleep(1)
@@ -386,7 +434,6 @@ class BossServer:
             now = time.monotonic()
             changed = False
 
-            # Check round timer
             if st["roundEndsAt"] and time.time() >= st["roundEndsAt"]:
                 self._finish_round(False, f"⏱ Time's up! {self.app['boss']['name']} survives!")
                 changed = True
@@ -394,7 +441,6 @@ class BossServer:
             boss = self.app["boss"]
             cd = self.app["boss_cooldowns"]
 
-            # Regular boss attack
             if now >= cd["next_attack"] and boss["hp"] > 0:
                 alive = [n for n, p in self.app["players"].items() if not p["dead"]]
                 if alive:
@@ -404,7 +450,6 @@ class BossServer:
                     changed = True
                 cd["next_attack"] = now + BOSS_ATTACK_INTERVAL
 
-            # Special attack warning
             if now >= cd["next_special"] and boss["hp"] > 0 and boss["state"] != "special_warn":
                 alive = [n for n, p in self.app["players"].items() if not p["dead"]]
                 if alive:
@@ -416,7 +461,6 @@ class BossServer:
                     changed = True
                 cd["next_special"] = now + BOSS_SPECIAL_INTERVAL
 
-            # Special attack fires
             if boss["state"] == "special_warn" and now >= boss["attack_warn_until"]:
                 target = boss["special_target"]
                 if target and target in self.app["players"] and not self.app["players"][target]["dead"]:
@@ -426,7 +470,6 @@ class BossServer:
                 boss["special_target"] = None
                 changed = True
 
-            # If everyone is dead, lose
             if self.app["players"] and all(p["dead"] for p in self.app["players"].values()):
                 self._finish_round(False, "💀 Everyone was knocked out!")
                 changed = True
@@ -434,16 +477,19 @@ class BossServer:
             if changed:
                 await self.broadcast()
 
-    # ---------- web routes ----------
     async def index_handler(self, request):
         path = os.path.join(BASE_DIR, "boss.html")
         if not os.path.exists(path):
             return web.Response(text="boss.html not found", status=404)
-        # no-cache so browsers/OBS always revalidate and pick up new versions
+        return web.FileResponse(path, headers={"Cache-Control": "no-cache"})
+
+    async def phone_page_handler(self, request):
+        path = os.path.join(BASE_DIR, "phone.html")
+        if not os.path.exists(path):
+            return web.Response(text="phone.html not found", status=404)
         return web.FileResponse(path, headers={"Cache-Control": "no-cache"})
 
     async def version_handler(self, request):
-        # Hash of the file contents: changes only when boss.html really changes
         try:
             with open(os.path.join(BASE_DIR, "boss.html"), "rb") as f:
                 v = hashlib.md5(f.read()).hexdigest()
@@ -452,38 +498,20 @@ class BossServer:
             return web.json_response({"v": "0"})
 
 
-def create_app():
-    srv = BossServer()
-    app = srv.app
-    app.router.add_get("/", srv.index_handler)
-    app.router.add_get("/ws", srv.ws_handler)
-    app.router.add_post("/command", srv.command_handler)
-    app.router.add_get("/status", srv.command_handler)  # GET alias for bot poller (it will fail JSON decode, fine—we'll add a real route)
-    app.router.add_get("/version", srv.version_handler)
-    app["srv"] = srv
-
-    async def _startup(app):
-        app["tick_task"] = asyncio.create_task(srv._tick_loop())
-
-    async def _cleanup(app):
-        for t in (app.get("tick_task"), srv._reset_task):
-            if t:
-                t.cancel()
-
-    app.on_startup.append(_startup)
-    app.on_cleanup.append(_cleanup)
-    return app
-
-
 async def main_async():
     srv = BossServer()
     app = srv.app
+    app["srv"] = srv
+
     app.router.add_get("/", srv.index_handler)
+    app.router.add_get("/phone", srv.phone_page_handler)
     app.router.add_get("/ws", srv.ws_handler)
     app.router.add_post("/command", srv.command_handler)
     app.router.add_get("/version", srv.version_handler)
+    app.router.add_get("/phone_ws", srv.phone_ws_handler)
+    app.router.add_get("/viewer_ws", srv.viewer_ws_handler)
+    app.router.add_get("/phone_status", srv.phone_status_handler)
 
-    # Bot poller needs a JSON status GET
     async def status_get(request):
         return web.json_response({
             "ok": True,

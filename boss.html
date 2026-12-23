@@ -94,6 +94,17 @@
         position: absolute; inset: 0; pointer-events: none;
         background: radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(0,0,0,0.65) 100%);
     }
+
+    #phone-video {
+        display: none;
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        object-fit: cover;
+        background: #000;
+        z-index: 9999;
+    }
 </style>
 </head>
 <body>
@@ -113,6 +124,8 @@
 <div id="banner"></div>
 <div id="vignette"></div>
 
+<video id="phone-video" autoplay playsinline muted></video>
+
 <script>
 const canvas = document.getElementById('boss');
 const ctx = canvas.getContext('2d');
@@ -130,8 +143,9 @@ const feedEl = document.getElementById('killfeed');
 const timerEl = document.getElementById('timer');
 const statusEl = document.getElementById('status');
 const bannerEl = document.getElementById('banner');
+const phoneVideo = document.getElementById('phone-video');
 
-let state = { status: "waiting", roundEndsAt: 0, result: null, boss: null, players: {}, events: [], round: 0 };
+let state = { status: "waiting", roundEndsAt: 0, result: null, boss: null, players: {}, events: [], round: 0, phone_online: false };
 let lastEventId = 0;
 let particles = [];
 let shake = 0;
@@ -145,7 +159,6 @@ function connect() {
         const prev = state;
         state = JSON.parse(e.data);
 
-        // events
         if (state.events) for (const ev of state.events) {
             if (ev.id > lastEventId) {
                 lastEventId = ev.id;
@@ -155,14 +168,12 @@ function connect() {
             }
         }
 
-        // detect boss damage
         if (prev.boss && state.boss && state.boss.hp < prev.boss.hp) {
             bossShake = Math.min(20, (prev.boss.hp - state.boss.hp) * 0.4 + 6);
             spawnParticles(canvas.width/2, canvas.height/2 - 100, state.boss.color || "#ff4c4c", 24);
             addFloat(canvas.width/2 + (Math.random()*200-100), canvas.height/2 - 200, `-${Math.round(prev.boss.hp - state.boss.hp)}`, "#ff7b54");
         }
 
-        // detect player hits
         if (prev.players) for (const [name, p] of Object.entries(state.players)) {
             const pp = prev.players[name];
             if (pp && p.hp < pp.hp) {
@@ -170,7 +181,6 @@ function connect() {
             }
         }
 
-        // banner
         if (state.status === "won") {
             bannerEl.innerText = "VICTORY!";
             bannerEl.className = "show win";
@@ -212,7 +222,6 @@ function updateHUD() {
         statusEl.innerText = "⚔️ Type !attack to join the fight!";
     }
 
-    // players list
     const sorted = Object.entries(state.players || {}).sort((a, b) => (b[1].damage_dealt || 0) - (a[1].damage_dealt || 0));
     playersEl.innerHTML = sorted.map(([name, p]) => {
         const cls = p.dead ? "pcard dead" : "pcard";
@@ -223,7 +232,6 @@ function updateHUD() {
         </div>`;
     }).join('');
 
-    // timer
     if (state.status === "active" && state.roundEndsAt) {
         const rem = Math.max(0, Math.floor(state.roundEndsAt - Date.now() / 1000));
         timerEl.innerText = `⏱ ${rem}s`;
@@ -257,7 +265,6 @@ function spawnConfetti() {
 function addFloat(x, y, text, color) { floatingTexts.push({ x, y, text, color, life: 1, vy: -3 }); }
 
 function draw(t) {
-    // background
     const g = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 100, canvas.width/2, canvas.height/2, 1200);
     g.addColorStop(0, "#1a0f28"); g.addColorStop(0.5, "#0a0815"); g.addColorStop(1, "#03040a");
     ctx.fillStyle = g;
@@ -266,7 +273,6 @@ function draw(t) {
     ctx.save();
     if (shake > 0) { ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake); shake *= 0.88; }
 
-    // boss
     if (state.boss) {
         const b = state.boss;
         const bob = Math.sin(t * 0.003) * 20;
@@ -274,20 +280,17 @@ function draw(t) {
         const cy = canvas.height / 2 - 40 + bob;
         if (bossShake > 0) bossShake *= 0.85;
 
-        // aura
         const aura = ctx.createRadialGradient(cx, cy, 50, cx, cy, 380);
         aura.addColorStop(0, hexA(b.color, 0.45));
         aura.addColorStop(1, hexA(b.color, 0));
         ctx.fillStyle = aura;
         ctx.beginPath(); ctx.arc(cx, cy, 380, 0, Math.PI*2); ctx.fill();
 
-        // pulse ring
         const pulseR = 180 + Math.sin(t * 0.006) * 20;
         ctx.strokeStyle = hexA(b.color, 0.55);
         ctx.lineWidth = 6;
         ctx.beginPath(); ctx.arc(cx, cy, pulseR, 0, Math.PI*2); ctx.stroke();
 
-        // if special warning, red dashed warning ring + text
         if (b.state === "special_warn") {
             ctx.strokeStyle = "#ff3b3b";
             ctx.lineWidth = 8;
@@ -297,7 +300,6 @@ function draw(t) {
             ctx.setLineDash([]);
         }
 
-        // boss emoji
         ctx.font = "320px serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -308,7 +310,6 @@ function draw(t) {
         ctx.restore();
     }
 
-    // particles
     for (let i = particles.length - 1; i >= 0; i--) {
         const pt = particles[i];
         pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.22; pt.life -= pt.decay;
@@ -319,7 +320,6 @@ function draw(t) {
     }
     ctx.globalAlpha = 1;
 
-    // floating texts
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
         const ft = floatingTexts[i];
         ft.y += ft.vy; ft.vy *= 0.96; ft.life -= 0.02;
@@ -346,6 +346,65 @@ function hexA(hex, a) {
     return `rgba(${r},${g},${b},${a})`;
 }
 
+// ================= PHONE STREAM OVERLAY =================
+let phoneOnline = false;
+let viewerWS = null;
+let viewerPC = null;
+
+async function pollPhoneStatus() {
+    try {
+        const r = await fetch('/phone_status', { cache: 'no-store' });
+        const data = await r.json();
+        const nowOnline = data.online === true;
+
+        if (nowOnline && !phoneOnline) {
+            phoneOnline = true;
+            phoneVideo.style.display = 'block';
+            connectViewer();
+        } else if (!nowOnline && phoneOnline) {
+            phoneOnline = false;
+            phoneVideo.style.display = 'none';
+            disconnectViewer();
+        }
+    } catch (e) {}
+    setTimeout(pollPhoneStatus, 1500);
+}
+
+function connectViewer() {
+    if (viewerWS && viewerWS.readyState === WebSocket.OPEN) return;
+    const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/viewer_ws";
+    viewerWS = new WebSocket(url);
+
+    viewerWS.onmessage = async (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'offer') {
+            if (viewerPC) viewerPC.close();
+            viewerPC = new RTCPeerConnection({
+                iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }]
+            });
+            viewerPC.ontrack = (ev) => { phoneVideo.srcObject = ev.streams[0]; };
+            viewerPC.onicecandidate = (ev) => {
+                if (ev.candidate && viewerWS.readyState === WebSocket.OPEN) {
+                    viewerWS.send(JSON.stringify({ type: 'ice', candidate: ev.candidate }));
+                }
+            };
+            await viewerPC.setRemoteDescription({ type: 'offer', sdp: msg.sdp });
+            const answer = await viewerPC.createAnswer();
+            await viewerPC.setLocalDescription(answer);
+            viewerWS.send(JSON.stringify({ type: 'answer', sdp: answer.sdp }));
+        } else if (msg.type === 'ice' && viewerPC) {
+            try { await viewerPC.addIceCandidate(msg.candidate); } catch (e) {}
+        }
+    };
+    viewerWS.onclose = () => { viewerWS = null; };
+}
+
+function disconnectViewer() {
+    if (viewerPC) { viewerPC.close(); viewerPC = null; }
+    if (viewerWS) { viewerWS.close(); viewerWS = null; }
+    phoneVideo.srcObject = null;
+}
+
 // ---- auto-reload when a new version is deployed ----
 let pageVersion = null;
 async function checkVersion() {
@@ -354,13 +413,14 @@ async function checkVersion() {
         const j = await r.json();
         if (pageVersion === null) pageVersion = j.v;
         else if (j.v !== pageVersion) location.reload();
-    } catch (e) { /* server restarting during deploy - try again next time */ }
+    } catch (e) {}
 }
 checkVersion();
 setInterval(checkVersion, 15000);
 
 connect();
 updateHUD();
+pollPhoneStatus();
 requestAnimationFrame(draw);
 </script>
 </body>

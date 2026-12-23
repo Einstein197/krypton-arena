@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Krypton Phone Stream</title>
+<style>
+    body {
+        margin: 0; background: #0a0f1c; color: #fff;
+        font-family: system-ui, sans-serif;
+        display: flex; flex-direction: column;
+        align-items: center; justify-content: center;
+        min-height: 100vh; gap: 24px; padding: 20px;
+        text-align: center;
+    }
+    h1 { font-size: 28px; margin: 0; }
+    p { color: #9aa4b2; max-width: 340px; margin: 0; }
+    button {
+        font-size: 20px; font-weight: 700;
+        padding: 18px 36px; border: none; border-radius: 14px;
+        background: linear-gradient(135deg, #4cff8c, #4cc9f0);
+        color: #04121a; cursor: pointer;
+        box-shadow: 0 0 24px rgba(76, 255, 140, 0.4);
+    }
+    button:disabled { opacity: 0.4; }
+    button.stop {
+        background: linear-gradient(135deg, #ff4c4c, #ff7b54);
+        color: #fff;
+        box-shadow: 0 0 24px rgba(255, 76, 76, 0.4);
+    }
+    #status { font-weight: 600; color: #ffd166; }
+    video { max-width: 90vw; border-radius: 12px; }
+</style>
+</head>
+<body>
+    <h1>📱 Krypton Stream</h1>
+    <p>Tap below to share your phone screen. The boss battle on stream will be replaced until you stop.</p>
+    <button id="btn">Start Screen Share</button>
+    <div id="status">Idle</div>
+    <video id="preview" autoplay muted playsinline></video>
+
+<script>
+const btn = document.getElementById('btn');
+const statusEl = document.getElementById('status');
+const preview = document.getElementById('preview');
+
+const WS_BASE = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
+let ws;
+let pc;
+let currentStream;
+let active = false;
+
+function connectWS() {
+    return new Promise((resolve, reject) => {
+        ws = new WebSocket(WS_BASE + "/phone_ws");
+        ws.onopen = () => resolve(ws);
+        ws.onerror = reject;
+        ws.onmessage = async (e) => {
+            const msg = JSON.parse(e.data);
+            if (msg.type === "viewer_joined") {
+                if (pc && currentStream) {
+                    const offer = await pc.createOffer();
+                    await pc.setLocalDescription(offer);
+                    ws.send(JSON.stringify({ type: "offer", sdp: offer.sdp }));
+                }
+            } else if (msg.type === "answer" && pc) {
+                await pc.setRemoteDescription({ type: "answer", sdp: msg.sdp });
+            } else if (msg.type === "ice" && pc) {
+                try { await pc.addIceCandidate(msg.candidate); } catch (e) {}
+            }
+        };
+    });
+}
+
+function createPeer() {
+    pc = new RTCPeerConnection({
+        iceServers: [
+            { urls: "stun:stun.l.google.com:19302" },
+            { urls: "stun:stun1.l.google.com:19302" }
+        ]
+    });
+    pc.onicecandidate = (e) => {
+        if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ice", candidate: e.candidate }));
+        }
+    };
+    if (currentStream) {
+        currentStream.getTracks().forEach(track => pc.addTrack(track, currentStream));
+    }
+}
+
+async function start() {
+    try {
+        currentStream = await navigator.mediaDevices.getDisplayMedia({
+            video: { frameRate: 30 },
+            audio: false
+        });
+    } catch (e) {
+        try {
+            currentStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: "environment" },
+                audio: false
+            });
+        } catch (e2) {
+            statusEl.innerText = "❌ Permission denied";
+            return;
+        }
+    }
+
+    preview.srcObject = currentStream;
+
+    await connectWS();
+    createPeer();
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    ws.send(JSON.stringify({ type: "offer", sdp: offer.sdp }));
+
+    currentStream.getVideoTracks()[0].onended = () => stop();
+
+    active = true;
+    btn.innerText = "Stop Streaming";
+    btn.classList.add("stop");
+    statusEl.innerText = "🟢 Streaming — boss battle hidden";
+}
+
+function stop() {
+    if (currentStream) {
+        currentStream.getTracks().forEach(t => t.stop());
+        currentStream = null;
+    }
+    if (pc) { pc.close(); pc = null; }
+    if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+    preview.srcObject = null;
+
+    active = false;
+    btn.innerText = "Start Screen Share";
+    btn.classList.remove("stop");
+    statusEl.innerText = "Idle";
+}
+
+btn.onclick = () => {
+    if (active) stop();
+    else start();
+};
+</script>
+</body>
+</html>
