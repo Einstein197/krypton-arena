@@ -5,9 +5,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY boss.py arena.html ./
+COPY boss.py boss.html ./
 
 ENV PORT=8080
 EXPOSE 8080
 
-CMD ["python", "arena.py"]
+CMD ["python", "boss.py"]
