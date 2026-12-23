@@ -218,7 +218,7 @@ function updateHUD() {
         const cls = p.dead ? "pcard dead" : "pcard";
         const hpPct = Math.max(0, p.hp) / p.max_hp * 100;
         return `<div class="${cls}" style="border-left-color:${p.color}">
-            <span>${name}${p.dodging ? ' 💨' : ''}${p.shield > 0 ? ' 🛡️' : ''}</span>
+            <span>${p.weapon_icon || ''}${p.armor_icon || ''} ${name}${p.dodging ? ' 💨' : ''}${p.shield > 0 ? ' 🛡️' : ''}</span>
             <span style="color:${hpPct > 50 ? '#4cff4c' : hpPct > 25 ? '#ffd166' : '#ff4c4c'}">${Math.round(p.hp)} HP</span>
         </div>`;
     }).join('');

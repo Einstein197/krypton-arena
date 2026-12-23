@@ -1,17 +1,25 @@
 import asyncio
 import hashlib
+import hmac
 import os
 import random
 import time
 from aiohttp import web
 
+import shop_items as shop
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HOST = "0.0.0.0"
 PORT = int(os.getenv("PORT", "8080"))
 
-ROUND_SECONDS = 300          # 5 minutes to kill the boss
-RESET_DELAY = 1800             # 30 minutes after a round ends before new boss spawns
+ROUND_SECONDS = 180          # 3 minutes to kill the boss
+RESET_DELAY = 20             # 20s after a round ends before new boss spawns
 MIN_PLAYERS = 1              # boss fight works even with 1 player
+BASE_PLAYER_HP = 100
+
+# Shared secret between the Twitch bot and this server (set with: fly secrets set BOSS_SECRET=...).
+# When set, every /command request must carry it, and player gear is only trusted then.
+BOSS_SECRET = os.getenv("BOSS_SECRET", "")
 
 # --- Boss roster (cycles through them) ---
 BOSSES = [
@@ -26,8 +34,8 @@ ATTACK_CD = 4
 HEAVY_CD = 20
 DODGE_CD = 15
 
-BOSS_ATTACK_INTERVAL = 60     # boss hits a random player every 60 seconds
-BOSS_SPECIAL_INTERVAL = 300   # boss does a big telegraphed attack every 25s
+BOSS_ATTACK_INTERVAL = 6     # boss hits a random player every 6 seconds
+BOSS_SPECIAL_INTERVAL = 25   # boss does a big telegraphed attack every 25s
 SPECIAL_WARN_WINDOW = 4      # seconds between warning and hit
 
 
@@ -122,6 +130,26 @@ class BossServer:
             self.app["ws_clients"].discard(ws)
         return ws
 
+    # ---------- gear ----------
+    def _sync_gear(self, user, gear):
+        """Apply a player's weapon/armor (sent by the authenticated bot)."""
+        p = self.app["players"].get(user)
+        if not p or not isinstance(gear, dict):
+            return
+        w = shop.get_item("weapon", gear.get("weapon"))
+        a = shop.get_item("armor", gear.get("armor"))
+        p["weapon_bonus"] = w["damage"] if w else 0
+        p["weapon_icon"] = w["icon"] if w else ""
+        p["reduction"] = a["reduction"] if a else 0
+        p["armor_icon"] = a["icon"] if a else ""
+        new_max = BASE_PLAYER_HP + (a["hp"] if a else 0)
+        old_max = p["max_hp"]
+        if new_max != old_max:
+            p["max_hp"] = new_max
+            if not p["dead"]:
+                # bought armor mid-fight: the extra HP is granted right away
+                p["hp"] = min(new_max, p["hp"] + max(0, new_max - old_max))
+
     # ---------- damage helpers ----------
     def _apply_boss_damage(self, user, dmg, heavy=False):
         boss = self.app["boss"]
@@ -144,6 +172,9 @@ class BossServer:
             p["dodging"] = False
             self.add_event(f"💨 {user} dodged the attack!", "#4cc9f0")
             return False
+        reduction = p.get("reduction", 0)
+        if reduction:
+            dmg = max(1, round(dmg * (1 - reduction)))
         if p.get("shield", 0) > 0:
             absorbed = min(p["shield"], dmg)
             p["shield"] -= absorbed
@@ -191,6 +222,13 @@ class BossServer:
 
     # ---------- command handler ----------
     async def command_handler(self, request):
+        gear = None
+        if BOSS_SECRET:
+            if not hmac.compare_digest(request.headers.get("X-Boss-Secret", ""), BOSS_SECRET):
+                return web.json_response({"ok": False, "error": "unauthorized"}, status=403)
+            trusted = True
+        else:
+            trusted = False   # no secret configured: gear is ignored so nobody can fake it
         try:
             data = await request.json()
         except Exception:
@@ -203,10 +241,13 @@ class BossServer:
         def err(e):
             return web.json_response({"ok": False, "error": e})
 
+        if trusted:
+            gear = data.get("gear")
+
         # Any player action also joins automatically if they aren't in yet
         if cmd in ("attack", "heavy", "dodge", "heal") and user not in self.app["players"]:
             self.app["players"][user] = {
-                "hp": 300, "max_hp": 300,
+                "hp": 100, "max_hp": 100,
                 "color": random.choice(["#ff7b54", "#4cff8c", "#4cc9f0", "#9b5cff", "#ffd166", "#ff69b4"]),
                 "damage_dealt": 0, "shield": 0, "dodging": False, "dead": False,
             }
@@ -214,6 +255,10 @@ class BossServer:
             # Start the round as soon as enough players have joined
             if self.app["state"]["status"] == "waiting" and len(self.app["players"]) >= MIN_PLAYERS:
                 self._start_round()
+
+        # Keep weapon/armor up to date (also picks up purchases made mid-fight)
+        if cmd in ("attack", "heavy", "dodge", "heal") and user in self.app["players"]:
+            self._sync_gear(user, gear)
 
         # JOIN explicit
         if cmd == "join":
@@ -227,6 +272,7 @@ class BossServer:
                 "damage_dealt": 0, "shield": 0, "dodging": False, "dead": False,
             }
             self.add_event(f"⚔️ {user} joined the fight!", "#4cc9f0")
+            self._sync_gear(user, gear)
             if len(self.app["players"]) >= MIN_PLAYERS and self.app["state"]["status"] == "waiting":
                 self._start_round()
             await self.broadcast()
@@ -238,7 +284,7 @@ class BossServer:
             e = self._gate(user, "attack", ATTACK_CD)
             if e:
                 return err(e)
-            dmg = random.randint(8, 18)
+            dmg = random.randint(8, 18) + self.app["players"][user].get("weapon_bonus", 0)
             self._apply_boss_damage(user, dmg)
             self.add_event(f"⚔️ {user} hit {self.app['boss']['name']} for {dmg}!", "#ff7b54")
             await self.broadcast()
@@ -250,7 +296,7 @@ class BossServer:
             e = self._gate(user, "heavy", HEAVY_CD)
             if e:
                 return err(e)
-            dmg = random.randint(40, 70)
+            dmg = random.randint(40, 70) + self.app["players"][user].get("weapon_bonus", 0) * shop.HEAVY_MULTIPLIER
             self._apply_boss_damage(user, dmg, heavy=True)
             self.add_event(f"💥 {user} HEAVY HIT for {dmg}!", "#ff2b2b")
             await self.broadcast()
@@ -454,6 +500,9 @@ async def main_async():
     app.router.add_get("/status", status_get)
 
     srv._tick_task = asyncio.create_task(srv._tick_loop())
+
+    if not BOSS_SECRET:
+        print("⚠️ BOSS_SECRET is not set - shop gear is DISABLED. Set it with: fly secrets set BOSS_SECRET=...")
 
     runner = web.AppRunner(app)
     await runner.setup()
