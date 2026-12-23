@@ -26,8 +26,8 @@ ATTACK_CD = 4
 HEAVY_CD = 20
 DODGE_CD = 15
 
-BOSS_ATTACK_INTERVAL = 20     # boss hits a random player every 6 seconds
-BOSS_SPECIAL_INTERVAL = 40   # boss does a big telegraphed attack every 25s
+BOSS_ATTACK_INTERVAL = 60     # boss hits a random player every 6 seconds
+BOSS_SPECIAL_INTERVAL = 300   # boss does a big telegraphed attack every 25s
 SPECIAL_WARN_WINDOW = 4      # seconds between warning and hit
 
 
