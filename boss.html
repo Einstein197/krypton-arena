@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Krypton Boss Battle</title>
+<style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #05070c; color: #fff; font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden; user-select: none; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+
+    #bossbar-wrap {
+        position: absolute; top: 30px; left: 50%; transform: translateX(-50%);
+        width: 80%; max-width: 1500px; pointer-events: none;
+    }
+    #boss-name {
+        text-align: center; font-size: 46px; font-weight: 900;
+        letter-spacing: 4px; text-transform: uppercase;
+        text-shadow: 0 0 25px var(--boss-color, #ff4c4c), 0 4px 10px #000;
+        margin-bottom: 8px; transition: color 0.3s;
+    }
+    #boss-sub {
+        text-align: center; font-size: 26px; font-weight: 700;
+        color: #ffd166; text-shadow: 0 0 14px #000;
+        margin-bottom: 8px; min-height: 32px;
+    }
+    #boss-hp-track {
+        width: 100%; height: 30px; background: rgba(0,0,0,0.7);
+        border: 2px solid rgba(255,255,255,0.25); border-radius: 15px;
+        overflow: hidden; box-shadow: 0 0 24px rgba(0,0,0,0.7);
+    }
+    #boss-hp-fill {
+        height: 100%; background: linear-gradient(90deg, #ff2b2b, #ff7b54);
+        transition: width 0.25s ease-out;
+        box-shadow: 0 0 18px rgba(255,60,60,0.6) inset;
+    }
+    #boss-hp-text {
+        text-align: center; font-size: 22px; font-weight: 800;
+        color: #fff; text-shadow: 0 0 12px #000; margin-top: 6px;
+    }
+
+    #players {
+        position: absolute; top: 200px; left: 30px; width: 380px;
+        display: flex; flex-direction: column; gap: 8px;
+    }
+    .pcard {
+        background: rgba(5, 10, 20, 0.78); border-left: 5px solid #4cc9f0;
+        padding: 8px 14px; border-radius: 10px;
+        font-size: 18px; font-weight: 700;
+        display: flex; justify-content: space-between; align-items: center;
+        backdrop-filter: blur(8px);
+    }
+    .pcard.dead { opacity: 0.4; text-decoration: line-through; }
+
+    #killfeed {
+        position: absolute; top: 200px; right: 30px; width: 440px;
+        display: flex; flex-direction: column; gap: 8px;
+    }
+    .feed-item {
+        background: rgba(5, 10, 20, 0.82); border-left: 4px solid #4cc9f0;
+        padding: 10px 16px; border-radius: 10px;
+        font-size: 18px; font-weight: 600; color: #eaf6ff;
+        animation: slideIn 0.3s ease-out;
+    }
+    @keyframes slideIn { from { transform: translateX(50px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    #timer {
+        position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%);
+        font-size: 44px; font-weight: 900; color: #ffd166;
+        text-shadow: 0 0 20px #ffd166, 0 4px 10px #000;
+    }
+    #timer.urgent { color: #ff3b3b; animation: pulse 0.6s infinite; }
+    @keyframes pulse { 50% { transform: scale(1.12); } }
+
+    #status {
+        position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+        font-size: 22px; font-weight: 600; color: #a9bfda;
+        background: rgba(5, 10, 20, 0.65); border: 1px solid rgba(120,200,255,0.25);
+        padding: 10px 26px; border-radius: 12px; backdrop-filter: blur(8px);
+    }
+
+    #banner {
+        position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0);
+        font-size: 130px; font-weight: 900; text-transform: uppercase;
+        text-shadow: 0 0 40px #ffd166, 0 4px 16px #000;
+        transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        text-align: center; pointer-events: none;
+    }
+    #banner.show { transform: translate(-50%, -50%) scale(1); }
+    #banner.win { color: #ffd166; }
+    #banner.lose { color: #ff4c4c; }
+
+    #vignette {
+        position: absolute; inset: 0; pointer-events: none;
+        background: radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(0,0,0,0.65) 100%);
+    }
+</style>
+</head>
+<body>
+<canvas id="boss"></canvas>
+
+<div id="bossbar-wrap">
+    <div id="boss-name">KRAKEN</div>
+    <div id="boss-sub"></div>
+    <div id="boss-hp-track"><div id="boss-hp-fill" style="width:100%"></div></div>
+    <div id="boss-hp-text">3000 / 3000</div>
+</div>
+
+<div id="players"></div>
+<div id="killfeed"></div>
+<div id="timer"></div>
+<div id="status">Type !attack to join the fight!</div>
+<div id="banner"></div>
+<div id="vignette"></div>
+
+<script>
+const canvas = document.getElementById('boss');
+const ctx = canvas.getContext('2d');
+canvas.width = 1920;
+canvas.height = 1080;
+
+const WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws";
+
+const bossNameEl = document.getElementById('boss-name');
+const bossSubEl = document.getElementById('boss-sub');
+const bossHpFill = document.getElementById('boss-hp-fill');
+const bossHpText = document.getElementById('boss-hp-text');
+const playersEl = document.getElementById('players');
+const feedEl = document.getElementById('killfeed');
+const timerEl = document.getElementById('timer');
+const statusEl = document.getElementById('status');
+const bannerEl = document.getElementById('banner');
+
+let state = { status: "waiting", roundEndsAt: 0, result: null, boss: null, players: {}, events: [], round: 0 };
+let lastEventId = 0;
+let particles = [];
+let shake = 0;
+let bossShake = 0;
+let flashBoss = 0;
+let floatingTexts = [];
+
+function connect() {
+    const ws = new WebSocket(WS_URL);
+    ws.onmessage = (e) => {
+        const prev = state;
+        state = JSON.parse(e.data);
+
+        // events
+        if (state.events) for (const ev of state.events) {
+            if (ev.id > lastEventId) {
+                lastEventId = ev.id;
+                addFeedItem(ev);
+                if ((ev.text || "").includes("METEOR") || (ev.text || "").includes("blast")) shake = 18;
+                if ((ev.text || "").includes("hit")) flashBoss = 1;
+            }
+        }
+
+        // detect boss damage
+        if (prev.boss && state.boss && state.boss.hp < prev.boss.hp) {
+            bossShake = Math.min(20, (prev.boss.hp - state.boss.hp) * 0.4 + 6);
+            spawnParticles(canvas.width/2, canvas.height/2 - 100, state.boss.color || "#ff4c4c", 24);
+            addFloat(canvas.width/2 + (Math.random()*200-100), canvas.height/2 - 200, `-${Math.round(prev.boss.hp - state.boss.hp)}`, "#ff7b54");
+        }
+
+        // detect player hits
+        if (prev.players) for (const [name, p] of Object.entries(state.players)) {
+            const pp = prev.players[name];
+            if (pp && p.hp < pp.hp) {
+                addFloat(200 + Math.random()*150, 220 + Math.random()*400, `-${pp.hp - p.hp}`, "#ff5c5c");
+            }
+        }
+
+        // banner
+        if (state.status === "won") {
+            bannerEl.innerText = "VICTORY!";
+            bannerEl.className = "show win";
+            spawnConfetti();
+        } else if (state.status === "lost") {
+            bannerEl.innerText = "WIPED!";
+            bannerEl.className = "show lose";
+        } else {
+            bannerEl.className = "";
+        }
+
+        updateHUD();
+    };
+    ws.onclose = () => setTimeout(connect, 2000);
+    ws.onerror = () => ws.close();
+}
+
+function updateHUD() {
+    if (!state.boss) return;
+    const b = state.boss;
+    bossNameEl.innerText = `${b.icon || ''} ${b.name}`;
+    bossNameEl.style.setProperty('--boss-color', b.color || '#ff4c4c');
+    bossNameEl.style.color = b.color || '#ff4c4c';
+    const pct = Math.max(0, b.hp) / b.max_hp * 100;
+    bossHpFill.style.width = pct + "%";
+    bossHpText.innerText = `${Math.max(0, Math.round(b.hp))} / ${b.max_hp}`;
+
+    if (state.status === "active") {
+        bossSubEl.innerText = "";
+        statusEl.innerText = "⚔️ FIGHT! !attack • !heavy • !dodge • !heal";
+    } else if (state.status === "won") {
+        bossSubEl.innerText = "☠️ Boss defeated!";
+        statusEl.innerText = "🏆 Round won — new boss in a moment…";
+    } else if (state.status === "lost") {
+        bossSubEl.innerText = "💀 The party was wiped";
+        statusEl.innerText = "🔄 New boss incoming…";
+    } else {
+        bossSubEl.innerText = "";
+        statusEl.innerText = "⚔️ Type !attack to join the fight!";
+    }
+
+    // players list
+    const sorted = Object.entries(state.players || {}).sort((a, b) => (b[1].damage_dealt || 0) - (a[1].damage_dealt || 0));
+    playersEl.innerHTML = sorted.map(([name, p]) => {
+        const cls = p.dead ? "pcard dead" : "pcard";
+        const hpPct = Math.max(0, p.hp) / p.max_hp * 100;
+        return `<div class="${cls}" style="border-left-color:${p.color}">
+            <span>${name}${p.dodging ? ' 💨' : ''}${p.shield > 0 ? ' 🛡️' : ''}</span>
+            <span style="color:${hpPct > 50 ? '#4cff4c' : hpPct > 25 ? '#ffd166' : '#ff4c4c'}">${Math.round(p.hp)} HP</span>
+        </div>`;
+    }).join('');
+
+    // timer
+    if (state.status === "active" && state.roundEndsAt) {
+        const rem = Math.max(0, Math.floor(state.roundEndsAt - Date.now() / 1000));
+        timerEl.innerText = `⏱ ${rem}s`;
+        timerEl.classList.toggle("urgent", rem <= 20);
+    } else {
+        timerEl.innerText = "";
+        timerEl.classList.remove("urgent");
+    }
+}
+
+function addFeedItem(ev) {
+    const el = document.createElement('div');
+    el.className = 'feed-item';
+    el.style.borderLeftColor = ev.color || '#4cc9f0';
+    el.innerText = ev.text;
+    feedEl.appendChild(el);
+    if (feedEl.children.length > 8) feedEl.removeChild(feedEl.children[0]);
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 6000);
+}
+
+function spawnParticles(x, y, color, count = 20) {
+    for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2, v = Math.random() * 10 + 3;
+        particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, decay: 0.018 + Math.random() * 0.02, size: 3 + Math.random() * 5, color });
+    }
+}
+function spawnConfetti() {
+    const colors = ["#ff4c4c", "#4cff4c", "#4cc9f0", "#ffd166", "#ff69b4", "#9b5cff"];
+    for (let i = 0; i < 200; i++) particles.push({ x: Math.random()*canvas.width, y: -20-Math.random()*200, vx: (Math.random()-0.5)*4, vy: Math.random()*6+2, life: 1, decay: 0.004, size: 5+Math.random()*6, color: colors[Math.floor(Math.random()*colors.length)] });
+}
+function addFloat(x, y, text, color) { floatingTexts.push({ x, y, text, color, life: 1, vy: -3 }); }
+
+function draw(t) {
+    // background
+    const g = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 100, canvas.width/2, canvas.height/2, 1200);
+    g.addColorStop(0, "#1a0f28"); g.addColorStop(0.5, "#0a0815"); g.addColorStop(1, "#03040a");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    if (shake > 0) { ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake); shake *= 0.88; }
+
+    // boss
+    if (state.boss) {
+        const b = state.boss;
+        const bob = Math.sin(t * 0.003) * 20;
+        const cx = canvas.width / 2 + (Math.random()-0.5) * bossShake;
+        const cy = canvas.height / 2 - 40 + bob;
+        if (bossShake > 0) bossShake *= 0.85;
+
+        // aura
+        const aura = ctx.createRadialGradient(cx, cy, 50, cx, cy, 380);
+        aura.addColorStop(0, hexA(b.color, 0.45));
+        aura.addColorStop(1, hexA(b.color, 0));
+        ctx.fillStyle = aura;
+        ctx.beginPath(); ctx.arc(cx, cy, 380, 0, Math.PI*2); ctx.fill();
+
+        // pulse ring
+        const pulseR = 180 + Math.sin(t * 0.006) * 20;
+        ctx.strokeStyle = hexA(b.color, 0.55);
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(cx, cy, pulseR, 0, Math.PI*2); ctx.stroke();
+
+        // if special warning, red dashed warning ring + text
+        if (b.state === "special_warn") {
+            ctx.strokeStyle = "#ff3b3b";
+            ctx.lineWidth = 8;
+            ctx.setLineDash([18, 12]);
+            ctx.lineDashOffset = -t * 0.08;
+            ctx.beginPath(); ctx.arc(cx, cy, 240, 0, Math.PI*2); ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // boss emoji
+        ctx.font = "320px serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.save();
+        ctx.shadowColor = b.color;
+        ctx.shadowBlur = 40;
+        ctx.fillText(b.icon || "👹", cx, cy + 10);
+        ctx.restore();
+    }
+
+    // particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.22; pt.life -= pt.decay;
+        if (pt.life <= 0) { particles.splice(i, 1); continue; }
+        ctx.globalAlpha = pt.life;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // floating texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y += ft.vy; ft.vy *= 0.96; ft.life -= 0.02;
+        if (ft.life <= 0) { floatingTexts.splice(i, 1); continue; }
+        ctx.globalAlpha = ft.life;
+        ctx.font = "bold 46px sans-serif";
+        ctx.fillStyle = ft.color;
+        ctx.textAlign = "center";
+        ctx.shadowColor = "#000"; ctx.shadowBlur = 12;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+    requestAnimationFrame(draw);
+}
+
+function hexA(hex, a) {
+    const r = parseInt(hex.slice(1,3), 16), g = parseInt(hex.slice(3,5), 16), b = parseInt(hex.slice(5,7), 16);
+    return `rgba(${r},${g},${b},${a})`;
+}
+
+connect();
+updateHUD();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
