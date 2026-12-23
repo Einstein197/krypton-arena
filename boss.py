@@ -206,7 +206,7 @@ class BossServer:
         # Any player action also joins automatically if they aren't in yet
         if cmd in ("attack", "heavy", "dodge", "heal") and user not in self.app["players"]:
             self.app["players"][user] = {
-                "hp": 100, "max_hp": 100,
+                "hp": 300, "max_hp": 300,
                 "color": random.choice(["#ff7b54", "#4cff8c", "#4cc9f0", "#9b5cff", "#ffd166", "#ff69b4"]),
                 "damage_dealt": 0, "shield": 0, "dodging": False, "dead": False,
             }
