@@ -351,18 +351,15 @@ async function checkVersion() {
 checkVersion();
 setInterval(checkVersion, 15000);
 
-// ================= CHRISTMAS OVERRIDE =================
+// ================= CHRISTMAS OVERRIDE (same-origin) =================
 (async function () {
     try {
-        const proto = location.protocol;
-        const host = location.hostname;
-        const base = proto + "//" + host + ":8081";
-        const r = await fetch(base + "/enabled", { cache: "no-store" });
+        const r = await fetch("/christmas/enabled", { cache: "no-store" });
         const j = await r.json();
         if (!j.enabled) return;
 
         const iframe = document.createElement("iframe");
-        iframe.src = base + "/";
+        iframe.src = "/christmas";
         iframe.style.position = "fixed";
         iframe.style.inset = "0";
         iframe.style.width = "100vw";

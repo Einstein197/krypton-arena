@@ -14,10 +14,10 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HOST = "0.0.0.0"
 PORT = int(os.getenv("PORT", "8080"))
 
-ROUND_SECONDS = 500
+ROUND_SECONDS = 180
 RESET_DELAY = 20
 MIN_PLAYERS = 1
-BASE_PLAYER_HP = 500
+BASE_PLAYER_HP = 100
 
 BOSS_SECRET = os.getenv("BOSS_SECRET", "")
 
@@ -32,8 +32,8 @@ BOSSES = [
 ATTACK_CD = 4
 HEAVY_CD = 20
 DODGE_CD = 15
-BOSS_ATTACK_INTERVAL = 500
-BOSS_SPECIAL_INTERVAL = 1000
+BOSS_ATTACK_INTERVAL = 6
+BOSS_SPECIAL_INTERVAL = 25
 SPECIAL_WARN_WINDOW = 4
 
 
@@ -526,6 +526,47 @@ async def main_async():
         })
     app.router.add_get("/status", status_get)
 
+    # ---------- CHRISTMAS ROUTES (same port 8080) ----------
+    async def christmas_page(request):
+        path = os.path.join(BASE_DIR, "christmas.html")
+        if not os.path.exists(path):
+            return web.Response(text="christmas.html not found", status=404)
+        return web.FileResponse(path, headers={"Cache-Control": "no-cache"})
+
+    async def christmas_ws(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        christmas.ws_clients.add(ws)
+        await ws.send_json(christmas.payload())
+        try:
+            async for _ in ws:
+                pass
+        except Exception:
+            pass
+        finally:
+            christmas.ws_clients.discard(ws)
+        return ws
+
+    async def christmas_command(request):
+        return await christmas.command_handler(request)
+
+    async def christmas_enabled(request):
+        return web.json_response({"enabled": os.getenv("CHRISTMAS_ENABLED", "1") != "0"})
+
+    async def christmas_status(request):
+        return web.json_response({
+            "ok": True,
+            "lit": sum(christmas.lights),
+            "total": christmas.TOTAL_LIGHTS,
+            "cooldown": christmas.COOLDOWN_SECONDS,
+        })
+
+    app.router.add_get("/christmas", christmas_page)
+    app.router.add_get("/christmas/ws", christmas_ws)
+    app.router.add_post("/christmas/command", christmas_command)
+    app.router.add_get("/christmas/enabled", christmas_enabled)
+    app.router.add_get("/christmas/status", christmas_status)
+
     srv._tick_task = asyncio.create_task(srv._tick_loop())
 
     if not BOSS_SECRET:
@@ -536,19 +577,11 @@ async def main_async():
     site = web.TCPSite(runner, HOST, PORT)
     await site.start()
     print(f"🚀 Boss Battle running on http://{HOST}:{PORT}")
-
-    # Start Christmas server in parallel (separate port)
-    christmas_app = christmas.create_app()
-    christmas_runner = web.AppRunner(christmas_app)
-    await christmas_runner.setup()
-    christmas_site = web.TCPSite(christmas_runner, "0.0.0.0", christmas.PORT)
-    await christmas_site.start()
-    print(f"🎄 Christmas server started on http://0.0.0.0:{christmas.PORT}")
+    print(f"🎄 Christmas tree at http://{HOST}:{PORT}/christmas")
 
     try:
         await asyncio.Event().wait()
     finally:
-        await christmas_runner.cleanup()
         await runner.cleanup()
 
 
