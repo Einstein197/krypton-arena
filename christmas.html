@@ -438,7 +438,18 @@ function drawLights(t) {
     for (const b of litBulbs) {
         const c = LIGHT_COLORS[b.colorIndex % LIGHT_COLORS.length];
         const size = 10 + 4 * b.depth;
-        const ownBlink = 0.65 + 0.35 * Math.sin(t * 0.002 + b.phase);
+        const on = Math.floor(t / 800 + b.i) % 2 === 0;
+        if (!on) {
+            ctx.save();
+            ctx.globalAlpha = 0.35;
+            ctx.fillStyle = c.hex;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            continue;
+        }
+        const ownBlink = 1;
         const glow = 26 + 20 * b.depth;
 
         // halo
