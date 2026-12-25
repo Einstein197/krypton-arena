@@ -7,7 +7,7 @@
     * { box-sizing: border-box; }
     html, body {
         margin: 0; height: 100%;
-        background: #050a14; overflow: hidden;
+        background: #030812; overflow: hidden;
         user-select: none; font-family: 'Segoe UI', system-ui, sans-serif;
         color: #fff;
     }
@@ -15,35 +15,35 @@
     #hud { position: absolute; inset: 0; pointer-events: none; }
 
     #title {
-        position: absolute; top: 22px; left: 50%; transform: translateX(-50%);
-        font-size: 48px; font-weight: 900; letter-spacing: 5px;
+        position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+        font-size: 46px; font-weight: 900; letter-spacing: 5px;
         color: #ffe9b0;
         text-shadow: 0 0 28px rgba(255, 210, 90, 0.75), 0 4px 10px #000;
         white-space: nowrap;
     }
     #counter {
-        position: absolute; top: 88px; left: 50%; transform: translateX(-50%);
-        font-size: 28px; font-weight: 800; color: #ffd166;
+        position: absolute; top: 84px; left: 50%; transform: translateX(-50%);
+        font-size: 26px; font-weight: 800; color: #ffd166;
         text-shadow: 0 0 16px #000;
     }
     #hint {
-        position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%);
-        font-size: 24px; font-weight: 700; color: #cfe2ff;
+        position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+        font-size: 22px; font-weight: 700; color: #cfe2ff;
         background: rgba(5, 10, 20, 0.65);
         border: 1px solid rgba(120, 200, 255, 0.3);
-        padding: 12px 26px; border-radius: 12px;
+        padding: 10px 24px; border-radius: 12px;
         backdrop-filter: blur(8px);
         white-space: nowrap;
     }
     #feed {
-        position: absolute; top: 150px; right: 30px; width: 420px;
+        position: absolute; top: 140px; right: 30px; width: 400px;
         display: flex; flex-direction: column; gap: 8px;
     }
     .feed-item {
         background: rgba(5, 10, 20, 0.82);
         border-left: 4px solid #ffd166;
-        padding: 10px 16px; border-radius: 10px;
-        font-size: 19px; font-weight: 700; color: #fff5d6;
+        padding: 9px 15px; border-radius: 10px;
+        font-size: 18px; font-weight: 700; color: #fff5d6;
         animation: slideIn 0.3s ease-out;
     }
     @keyframes slideIn {
@@ -52,7 +52,7 @@
     }
     #vignette {
         position: absolute; inset: 0; pointer-events: none;
-        background: radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(0,0,0,0.7) 100%);
+        background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,0.75) 100%);
     }
 </style>
 </head>
@@ -75,68 +75,103 @@ canvas.height = 1080;
 const counterEl = document.getElementById('counter');
 const feedEl = document.getElementById('feed');
 
-// Same-origin WS path (merged into boss.py on port 8080)
 const WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/christmas/ws";
 
 let state = { lights: [], lit_count: 0, total: 60, events: [] };
 let lastEventId = 0;
 let t = 0;
 
-// Geometry for the detailed tree
 const TREE = {
     cx: canvas.width / 2,
-    topY: 205,
-    bottomY: 955,
-    maxHalfW: 405,
+    topY: 220,
+    bottomY: 970,
+    maxHalfW: 430,
 };
 
-// Bulb positions: zigzag down the tree (60 bulbs)
 const BULBS = [];
-// Ornament positions (decorative, not interactive)
+const NEEDLES = [];
 const ORNAMENTS = [];
-// Snowflakes
 const SNOW = [];
+
+// Real Christmas light colors
+const LIGHT_COLORS = [
+    { hex: "#ff2b2b", glow: "#ff5a5a", name: "red" },
+    { hex: "#3cff5a", glow: "#7dff8e", name: "green" },
+    { hex: "#3aa0ff", glow: "#82c4ff", name: "blue" },
+    { hex: "#ffe14c", glow: "#fff08a", name: "yellow" },
+    { hex: "#ff9c2b", glow: "#ffbe6b", name: "orange" },
+    { hex: "#b36bff", glow: "#d4a8ff", name: "purple" },
+    { hex: "#ff6bd1", glow: "#ffa6e2", name: "pink" },
+    { hex: "#3cffe1", glow: "#8bffee", name: "cyan" },
+    { hex: "#fff2c4", glow: "#fff8dc", name: "warm white" },
+];
 
 function buildGeometry(totalLights) {
     BULBS.length = 0;
+    NEEDLES.length = 0;
     ORNAMENTS.length = 0;
     SNOW.length = 0;
 
-    // 60 bulbs zigzag from top to bottom
-    const rows = totalLights;
-    for (let i = 0; i < rows; i++) {
-        const f = (i + 0.8) / (rows + 1);                 // 0..1 down the tree
-        const y = TREE.topY + f * (TREE.bottomY - TREE.topY);
-        const halfW = TREE.maxHalfW * f * 0.92;
-        const side = i % 2 === 0 ? -1 : 1;
-        const x = TREE.cx + side * halfW * 0.82;
-        BULBS.push({ x, y });
-    }
+    // ---- bulbs along a spiral around the tree ----
+    const turns = 4;
+    const totalAngle = turns * Math.PI * 2;
 
-    // ornaments: red / gold balls between some bulbs
-    const colors = ["#e63946", "#ffb703", "#f1faee", "#ff6b6b", "#4cc9f0"];
-    for (let i = 0; i < 28; i++) {
-        const f = 0.12 + (i / 28) * 0.85;
+    for (let i = 0; i < totalLights; i++) {
+        const f = i / (totalLights - 1);                      // 0..1 down
         const y = TREE.topY + f * (TREE.bottomY - TREE.topY);
-        const halfW = TREE.maxHalfW * f * 0.9;
-        const x = TREE.cx + (Math.random() * 2 - 1) * halfW * 0.75;
-        ORNAMENTS.push({
-            x, y,
-            r: 7 + Math.random() * 5,
-            color: colors[Math.floor(Math.random() * colors.length)],
-            phase: Math.random() * Math.PI * 2
+        const halfW = TREE.maxHalfW * Math.pow(f, 0.92);      // tree widens toward bottom
+        const angle = f * totalAngle + Math.PI;               // spiral angle
+        const depth = (Math.sin(angle) + 1) / 2;              // 0=back, 1=front
+        const x = TREE.cx + Math.cos(angle) * halfW;
+        const yAdj = y + (depth - 0.5) * 12;
+
+        BULBS.push({
+            x, y: yAdj,
+            depth: depth,
+            colorIndex: i % LIGHT_COLORS.length,
+            phase: i * 0.7,
         });
     }
 
-    // snowflakes
-    for (let i = 0; i < 90; i++) {
+    // ---- pine needle tufts scattered across the tree ----
+    for (let i = 0; i < 900; i++) {
+        const f = Math.pow(Math.random(), 0.7);               // more at bottom
+        const y = TREE.topY + f * (TREE.bottomY - TREE.topY);
+        const halfW = TREE.maxHalfW * f * 0.95;
+        const x = TREE.cx + (Math.random() * 2 - 1) * halfW;
+        const len = 8 + Math.random() * 10;
+        const ang = (Math.random() - 0.5) * 2.4 + Math.PI / 2;
+        NEEDLES.push({
+            x, y, len, ang,
+            shade: Math.random(),
+            depth: Math.random(),
+        });
+    }
+
+    // ---- ornaments ----
+    const colors = ["#e63946", "#ffb703", "#f1faee", "#ff6b6b", "#4cc9f0", "#ff69b4"];
+    for (let i = 0; i < 30; i++) {
+        const f = 0.15 + (i / 30) * 0.8;
+        const y = TREE.topY + f * (TREE.bottomY - TREE.topY);
+        const halfW = TREE.maxHalfW * f * 0.86;
+        const x = TREE.cx + (Math.random() * 2 - 1) * halfW * 0.75;
+        ORNAMENTS.push({
+            x, y,
+            r: 6 + Math.random() * 5,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            phase: Math.random() * Math.PI * 2,
+        });
+    }
+
+    // ---- snow ----
+    for (let i = 0; i < 110; i++) {
         SNOW.push({
             x: Math.random() * canvas.width,
             y: Math.random() * canvas.height,
-            r: 1 + Math.random() * 2.4,
-            speed: 0.3 + Math.random() * 0.9,
+            r: 1 + Math.random() * 2.2,
+            speed: 0.25 + Math.random() * 0.9,
             drift: Math.random() * 0.6 - 0.3,
-            phase: Math.random() * Math.PI * 2
+            phase: Math.random() * Math.PI * 2,
         });
     }
 }
@@ -187,87 +222,129 @@ function drawStar(c, cx, cy, spikes, outer, inner) {
     c.fill();
 }
 
-function drawTree(cx, t) {
-    // ---- trunk ----
-    ctx.fillStyle = "#5a3a1f";
-    ctx.fillRect(cx - 46, TREE.bottomY - 30, 92, 118);
-    ctx.fillStyle = "#3f2814";
-    ctx.fillRect(cx - 46, TREE.bottomY - 30, 92, 14);
+// Seeded random: same "random" tree every frame, so it holds still
+let seed = 1;
+function rand() {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+}
 
-    // ---- layered pine branches ----
-    // We draw 7 overlapping triangles from bottom to top (bigger at bottom)
-    const layers = 7;
-    for (let i = 0; i < layers; i++) {
-        const frac = (i + 1) / layers;                      // 0..1
-        const yBottom = TREE.topY + frac * (TREE.bottomY - TREE.topY);
-        const yTop = yBottom - (TREE.bottomY - TREE.topY) / layers * 1.45;
-        const w = TREE.maxHalfW * frac;
+// Draw a single pine branch cluster (fan of needles) on the tree
+function drawBranchCluster(cx, cy, spread, size, shade) {
+    const count = 14;
+    for (let i = 0; i < count; i++) {
+        const ang = Math.PI + (i / (count - 1)) * Math.PI; // fan downward
+        const len = size * (0.7 + rand() * 0.5);
+        const bx = cx + Math.cos(ang) * spread * 0.3;
+        const by = cy + Math.abs(Math.sin(ang)) * spread * 0.2;
+        const ex = cx + Math.cos(ang) * len;
+        const ey = cy + Math.sin(ang) * len * 0.75 + 10;
 
+        const g = 70 + shade * 60;
+        ctx.strokeStyle = `rgb(${20 + shade * 30}, ${g}, ${30 + shade * 20})`;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(cx, yTop);
-        ctx.lineTo(cx - w, yBottom);
-        // little zigzag branch skirt
-        const teeth = 7;
-        for (let k = 0; k <= teeth; k++) {
-            const f = k / teeth;
-            const x = cx - w + f * (2 * w);
-            const yy = yBottom + (k % 2 === 0 ? 8 : -8);
-            ctx.lineTo(x, yy);
-        }
-        ctx.lineTo(cx + w, yBottom);
-        ctx.closePath();
-
-        // dark green gradient
-        const g = ctx.createLinearGradient(cx, yTop, cx, yBottom);
-        g.addColorStop(0, "#1d6b2f");
-        g.addColorStop(0.6, "#124a20");
-        g.addColorStop(1, "#0a2f15");
-        ctx.fillStyle = g;
-        ctx.fill();
-
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#082110";
+        ctx.moveTo(bx, by);
+        ctx.lineTo(ex, ey);
         ctx.stroke();
 
-        // subtle branch highlights
-        ctx.strokeStyle = "rgba(120, 220, 140, 0.08)";
-        ctx.lineWidth = 2;
-        for (let k = 1; k < teeth; k += 2) {
-            const f = k / teeth;
-            const x = cx - w + f * (2 * w);
+        // tiny needle ticks along branch
+        for (let k = 1; k < 6; k++) {
+            const f = k / 6;
+            const nx = bx + (ex - bx) * f;
+            const ny = by + (ey - by) * f;
+            const perp = ang + Math.PI / 2;
+            const nl = 4 + rand() * 4;
             ctx.beginPath();
-            ctx.moveTo(cx, yTop + 14);
-            ctx.lineTo(x, yBottom - 4);
+            ctx.moveTo(nx, ny);
+            ctx.lineTo(nx + Math.cos(perp) * nl, ny + Math.sin(perp) * nl);
             ctx.stroke();
         }
     }
+}
 
-    // ---- garland spirals ----
-    ctx.save();
-    for (let g = 0; g < 3; g++) {
+function drawTree(cx, t) {
+    seed = 1; // restart the sequence every frame
+
+    // ---- trunk ----
+    const trunkGrad = ctx.createLinearGradient(cx - 40, 0, cx + 40, 0);
+    trunkGrad.addColorStop(0, "#3a2614");
+    trunkGrad.addColorStop(0.5, "#6a4a2b");
+    trunkGrad.addColorStop(1, "#2e1d0d");
+    ctx.fillStyle = trunkGrad;
+    ctx.beginPath();
+    ctx.moveTo(cx - 42, TREE.bottomY - 20);
+    ctx.lineTo(cx - 52, TREE.bottomY + 90);
+    ctx.lineTo(cx + 52, TREE.bottomY + 90);
+    ctx.lineTo(cx + 42, TREE.bottomY - 20);
+    ctx.closePath();
+    ctx.fill();
+
+    // bark lines
+    ctx.strokeStyle = "rgba(20, 12, 5, 0.55)";
+    ctx.lineWidth = 1.5;
+    for (let i = -2; i <= 2; i++) {
         ctx.beginPath();
-        const startF = 0.2 + g * 0.22;
-        const endF = startF + 0.22;
-        for (let s = 0; s <= 40; s++) {
-            const f = startF + (endF - startF) * (s / 40);
-            const y = TREE.topY + f * (TREE.bottomY - TREE.topY);
-            const halfW = TREE.maxHalfW * f;
-            const x = cx + Math.sin(s * 0.35 + g) * halfW * 0.85;
-            if (s === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        }
-        ctx.strokeStyle = "rgba(255, 215, 120, 0.35)";
-        ctx.lineWidth = 3;
+        ctx.moveTo(cx + i * 12, TREE.bottomY - 18);
+        ctx.lineTo(cx + i * 14, TREE.bottomY + 88);
         ctx.stroke();
     }
-    ctx.restore();
+
+    // ---- tree body: layered pine clusters ----
+    const tiers = 9;
+    for (let tier = 0; tier < tiers; tier++) {
+        const f0 = tier / tiers;
+        const f1 = (tier + 1) / tiers;
+        const yTop = TREE.topY + f0 * (TREE.bottomY - TREE.topY);
+        const yBot = TREE.topY + f1 * (TREE.bottomY - TREE.topY) + 30;
+        const halfW = TREE.maxHalfW * Math.pow(f1, 0.92);
+
+        // dark base silhouette for this tier
+        ctx.beginPath();
+        ctx.moveTo(cx, yTop - 10);
+        ctx.lineTo(cx - halfW, yBot);
+        ctx.lineTo(cx + halfW, yBot);
+        ctx.closePath();
+        const g = ctx.createLinearGradient(cx, yTop, cx, yBot);
+        g.addColorStop(0, "#1d5a28");
+        g.addColorStop(0.65, "#0e3d18");
+        g.addColorStop(1, "#06210c");
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(6, 20, 8, 0.9)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // branch clusters across the tier
+        const clusters = 6 + tier * 2;
+        for (let i = 0; i < clusters; i++) {
+            const f = (i + 0.5) / clusters;
+            const px = cx - halfW + f * (2 * halfW);
+            const py = yBot - Math.abs(px - cx) * 0.12;
+            const spread = halfW / clusters * 1.6;
+            const size = 22 + tier * 3;
+            drawBranchCluster(px, py, spread, size, rand());
+        }
+    }
+
+    // snow dusting on top edges
+    ctx.fillStyle = "rgba(240, 248, 255, 0.75)";
+    for (let i = 0; i < 70; i++) {
+        const f = rand();
+        const y = TREE.topY + f * (TREE.bottomY - TREE.topY);
+        const halfW = TREE.maxHalfW * Math.pow(f, 0.92);
+        const x = cx + (rand() * 2 - 1) * halfW * 0.85;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 6 + rand() * 6, 2 + rand() * 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
 
     // ---- ornaments ----
     for (const o of ORNAMENTS) {
-        const pulse = 0.85 + 0.15 * Math.sin(t * 0.004 + o.phase);
+        const pulse = 0.85 + 0.15 * Math.sin(t * 0.0012 + o.phase);
         ctx.save();
         ctx.shadowColor = o.color;
-        ctx.shadowBlur = 14 * pulse;
+        ctx.shadowBlur = 12 * pulse;
         ctx.fillStyle = o.color;
         ctx.beginPath();
         ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
@@ -275,7 +352,7 @@ function drawTree(cx, t) {
         ctx.restore();
 
         // highlight
-        ctx.fillStyle = "rgba(255,255,255,0.55)";
+        ctx.fillStyle = "rgba(255,255,255,0.6)";
         ctx.beginPath();
         ctx.arc(o.x - o.r * 0.3, o.y - o.r * 0.35, o.r * 0.28, 0, Math.PI * 2);
         ctx.fill();
@@ -283,27 +360,27 @@ function drawTree(cx, t) {
 
     // ---- star on top ----
     ctx.save();
-    ctx.translate(cx, TREE.topY - 45);
-    const starPulse = 0.85 + 0.15 * Math.sin(t * 0.005);
+    ctx.translate(cx, TREE.topY - 55);
+    const starPulse = 0.9 + 0.1 * Math.sin(t * 0.0012);
     ctx.shadowColor = "#ffe27a";
-    ctx.shadowBlur = 50 * starPulse;
+    ctx.shadowBlur = 60 * starPulse;
     ctx.fillStyle = "#ffe27a";
-    drawStar(ctx, 0, 0, 5, 52 * starPulse, 22 * starPulse);
+    drawStar(ctx, 0, 0, 5, 56 * starPulse, 24 * starPulse);
     ctx.fillStyle = "#fff8d6";
-    drawStar(ctx, 0, 0, 5, 26 * starPulse, 11 * starPulse);
+    drawStar(ctx, 0, 0, 5, 28 * starPulse, 12 * starPulse);
     ctx.restore();
 
-    // rays
+    // star rays
     ctx.save();
-    ctx.translate(cx, TREE.topY - 45);
+    ctx.translate(cx, TREE.topY - 55);
     for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2 + t * 0.0006;
-        const len = 90 + Math.sin(t * 0.01 + i) * 12;
+        const a = (i / 12) * Math.PI * 2 + t * 0.0002;
+        const len = 100 + Math.sin(t * 0.0015 + i) * 14;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * 30, Math.sin(a) * 30);
+        ctx.moveTo(Math.cos(a) * 32, Math.sin(a) * 32);
         ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
-        ctx.strokeStyle = `rgba(255, 226, 122, ${0.25 + 0.2 * Math.sin(t * 0.006 + i)})`;
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = `rgba(255, 226, 122, ${0.22 + 0.2 * Math.sin(t * 0.0012 + i)})`;
+        ctx.lineWidth = 2.2;
         ctx.stroke();
     }
     ctx.restore();
@@ -311,43 +388,102 @@ function drawTree(cx, t) {
 
 function drawLights(t) {
     if (BULBS.length === 0) buildGeometry(state.total || 60);
-    const blink = 0.7 + 0.3 * Math.sin(t * 0.006);
 
+    // Draw the wire (string of lights) connecting bulbs — thin, dim
+    ctx.save();
+    ctx.strokeStyle = "rgba(30, 40, 30, 0.75)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
     for (let i = 0; i < BULBS.length; i++) {
         const b = BULBS[i];
-        const lit = state.lights[i];
-        if (lit) {
-            ctx.save();
-            ctx.globalAlpha = blink;
-            ctx.shadowColor = "#ffd166";
-            ctx.shadowBlur = 36;
-            ctx.fillStyle = "#ffd166";
-            ctx.beginPath();
-            ctx.arc(b.x, b.y, 13, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
+        if (i === 0) ctx.moveTo(b.x, b.y);
+        else ctx.lineTo(b.x, b.y);
+    }
+    ctx.stroke();
+    ctx.restore();
 
-            ctx.fillStyle = "#fff8d6";
+    // Sort by depth so front bulbs overlay back bulbs
+    const litBulbs = [], unlitBulbs = [];
+    for (let i = 0; i < BULBS.length; i++) {
+        const b = BULBS[i];
+        if (state.lights[i]) litBulbs.push({ ...b, i });
+        else unlitBulbs.push({ ...b, i });
+    }
+    litBulbs.sort((a, b) => a.depth - b.depth);
+    unlitBulbs.sort((a, b) => a.depth - b.depth);
+
+    // Unlit bulbs
+    for (const b of unlitBulbs) {
+        const c = LIGHT_COLORS[b.colorIndex % LIGHT_COLORS.length];
+        const size = 9 + 3 * b.depth;
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        ctx.strokeStyle = "#2a2a2a";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, size, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.save();
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = c.hex;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, size * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // Lit bulbs: each has a tiny blink of its own
+    for (const b of litBulbs) {
+        const c = LIGHT_COLORS[b.colorIndex % LIGHT_COLORS.length];
+        const size = 10 + 4 * b.depth;
+        const ownBlink = 0.65 + 0.35 * Math.sin(t * 0.002 + b.phase);
+        const glow = 26 + 20 * b.depth;
+
+        // halo
+        ctx.save();
+        ctx.globalAlpha = 0.28 + 0.28 * ownBlink;
+        ctx.shadowColor = c.glow;
+        ctx.shadowBlur = glow;
+        ctx.fillStyle = c.glow;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, size + 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // bright bulb
+        ctx.save();
+        ctx.globalAlpha = 0.9 * ownBlink;
+        ctx.shadowColor = c.hex;
+        ctx.shadowBlur = glow;
+        ctx.fillStyle = c.hex;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // hot white center
+        ctx.globalAlpha = 0.7 * ownBlink;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, size * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        // tiny reflection on nearby tree if this bulb is on top
+        if (b.depth > 0.75) {
+            ctx.globalAlpha = 0.15 * ownBlink;
+            ctx.fillStyle = c.hex;
             ctx.beginPath();
-            ctx.arc(b.x, b.y, 5.5, 0, Math.PI * 2);
+            ctx.arc(b.x, b.y + 12, size * 1.5, 0, Math.PI * 2);
             ctx.fill();
-        } else {
-            // unlit socket
-            ctx.strokeStyle = "rgba(255,255,255,0.22)";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(b.x, b.y, 11, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.fillStyle = "rgba(0,0,0,0.4)";
-            ctx.beginPath();
-            ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.globalAlpha = 1;
         }
     }
 }
 
 function drawSnow(t) {
-    if (SNOW.length === 0) buildGeometry(state.total || 60);
     for (const s of SNOW) {
         s.y += s.speed;
         s.x += s.drift;
@@ -356,7 +492,7 @@ function drawSnow(t) {
         if (s.x > canvas.width + 5) s.x = -5;
 
         ctx.save();
-        ctx.globalAlpha = 0.5 + 0.35 * Math.sin(t * 0.004 + s.phase);
+        ctx.globalAlpha = 0.5 + 0.35 * Math.sin(t * 0.001 + s.phase);
         ctx.fillStyle = "#fff";
         ctx.shadowColor = "#9fd4ff";
         ctx.shadowBlur = 6;
@@ -368,83 +504,83 @@ function drawSnow(t) {
 }
 
 function draw() {
-    // ---- night sky gradient ----
+    // night sky
     const g = ctx.createRadialGradient(canvas.width/2, canvas.height*0.35, 80, canvas.width/2, canvas.height*0.35, 1300);
-    g.addColorStop(0, "#102046");
-    g.addColorStop(0.5, "#09142b");
-    g.addColorStop(1, "#02050c");
+    g.addColorStop(0, "#0e1c38");
+    g.addColorStop(0.5, "#070f1f");
+    g.addColorStop(1, "#010208");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // ---- distant stars ----
-    ctx.fillStyle = "rgba(255,255,255,0.45)";
-    for (let i = 0; i < 140; i++) {
+    // stars
+    for (let i = 0; i < 160; i++) {
         const x = (i * 137.5) % canvas.width;
-        const y = (i * 73.3) % (canvas.height * 0.55);
-        const tw = 0.4 + 0.6 * Math.sin(t * 0.003 + i);
-        ctx.globalAlpha = 0.2 + 0.4 * tw;
+        const y = (i * 73.3) % (canvas.height * 0.58);
+        const tw = 0.4 + 0.6 * Math.sin(t * 0.001 + i);
+        ctx.globalAlpha = Math.max(0, 0.15 + 0.45 * tw);
+        ctx.fillStyle = i % 7 === 0 ? "#ffe8b0" : "#ffffff";
         ctx.beginPath();
-        ctx.arc(x, y, 1.1, 0, Math.PI * 2);
+        ctx.arc(x, y, 1 + (i % 3) * 0.3, 0, Math.PI * 2);
         ctx.fill();
     }
     ctx.globalAlpha = 1;
 
-    // ---- moon ----
-    const moonX = 240, moonY = 200, moonR = 70;
-    const mg = ctx.createRadialGradient(moonX, moonY, 10, moonX, moonY, moonR * 3);
-    mg.addColorStop(0, "rgba(255,255,230,0.35)");
-    mg.addColorStop(1, "rgba(255,255,230,0)");
+    // moon
+    const moonX = 250, moonY = 190, moonR = 68;
+    const mg = ctx.createRadialGradient(moonX, moonY, 10, moonX, moonY, moonR * 3.4);
+    mg.addColorStop(0, "rgba(255,255,235,0.35)");
+    mg.addColorStop(1, "rgba(255,255,235,0)");
     ctx.fillStyle = mg;
     ctx.beginPath();
-    ctx.arc(moonX, moonY, moonR * 3, 0, Math.PI * 2);
+    ctx.arc(moonX, moonY, moonR * 3.4, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#f6f3d8";
     ctx.beginPath();
     ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
     ctx.fill();
-    // moon craters
+
     ctx.fillStyle = "rgba(210, 205, 180, 0.5)";
-    ctx.beginPath(); ctx.arc(moonX - 18, moonY - 12, 12, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(moonX + 20, moonY + 10, 8, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(moonX - 5, moonY + 25, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(moonX - 18, moonY - 14, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(moonX + 22, moonY + 10, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(moonX - 4, moonY + 26, 6, 0, Math.PI * 2); ctx.fill();
 
-    // ---- snowy ground ----
-    ctx.fillStyle = "#dfeaf5";
+    // snowy ground (curved)
+    ctx.fillStyle = "#e3eef8";
     ctx.beginPath();
     ctx.moveTo(0, canvas.height);
-    ctx.lineTo(0, canvas.height - 90);
-    ctx.quadraticCurveTo(canvas.width * 0.25, canvas.height - 140, canvas.width * 0.5, canvas.height - 110);
-    ctx.quadraticCurveTo(canvas.width * 0.75, canvas.height - 80, canvas.width, canvas.height - 120);
+    ctx.lineTo(0, canvas.height - 110);
+    ctx.quadraticCurveTo(canvas.width * 0.25, canvas.height - 165, canvas.width * 0.5, canvas.height - 125);
+    ctx.quadraticCurveTo(canvas.width * 0.75, canvas.height - 90, canvas.width, canvas.height - 130);
     ctx.lineTo(canvas.width, canvas.height);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = "rgba(190, 210, 230, 0.55)";
+    ctx.fillStyle = "rgba(185, 205, 228, 0.6)";
     ctx.beginPath();
     ctx.moveTo(0, canvas.height);
-    ctx.lineTo(0, canvas.height - 50);
-    ctx.quadraticCurveTo(canvas.width * 0.3, canvas.height - 70, canvas.width * 0.55, canvas.height - 40);
-    ctx.quadraticCurveTo(canvas.width * 0.8, canvas.height - 15, canvas.width, canvas.height - 55);
+    ctx.lineTo(0, canvas.height - 60);
+    ctx.quadraticCurveTo(canvas.width * 0.3, canvas.height - 85, canvas.width * 0.55, canvas.height - 50);
+    ctx.quadraticCurveTo(canvas.width * 0.8, canvas.height - 20, canvas.width, canvas.height - 65);
     ctx.lineTo(canvas.width, canvas.height);
     ctx.closePath();
     ctx.fill();
 
-    // soft shadow under the tree
+    // tree shadow on snow
     ctx.save();
     ctx.fillStyle = "rgba(0,0,0,0.35)";
     ctx.beginPath();
-    ctx.ellipse(TREE.cx, TREE.bottomY + 90, 300, 30, 0, 0, Math.PI * 2);
+    ctx.ellipse(TREE.cx, TREE.bottomY + 100, 320, 32, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // ---- draw the tree ----
+    // the tree
     drawTree(TREE.cx, t);
 
-    // ---- draw interactive bulbs ----
+    // lights on the tree
     drawLights(t);
 
-    // ---- snow ----
+    // snow
     drawSnow(t);
 
     t += 16;

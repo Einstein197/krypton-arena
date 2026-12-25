@@ -8,7 +8,7 @@ HOST = "0.0.0.0"
 PORT = int(os.getenv("CHRISTMAS_PORT", "8081"))
 
 COOLDOWN_SECONDS = 300
-TOTAL_LIGHTS = 24
+TOTAL_LIGHTS = 60
 
 lights = [False] * TOTAL_LIGHTS
 lit_by = {}
