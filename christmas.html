@@ -75,7 +75,7 @@ canvas.height = 1080;
 const counterEl = document.getElementById('counter');
 const feedEl = document.getElementById('feed');
 
-const WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/christmas/ws";
+const WS_URL = "wss://krypton-arena.fly.dev/christmas/ws";
 
 let state = { lights: [], lit_count: 0, total: 60, events: [] };
 let lastEventId = 0;
