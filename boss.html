@@ -9,102 +9,35 @@
     html, body { margin: 0; height: 100%; background: #05070c; color: #fff; font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden; user-select: none; }
     canvas { display: block; width: 100vw; height: 100vh; }
 
-    #bossbar-wrap {
-        position: absolute; top: 30px; left: 50%; transform: translateX(-50%);
-        width: 80%; max-width: 1500px; pointer-events: none;
-    }
-    #boss-name {
-        text-align: center; font-size: 46px; font-weight: 900;
-        letter-spacing: 4px; text-transform: uppercase;
-        text-shadow: 0 0 25px var(--boss-color), 0 4px 10px #000;
-        margin-bottom: 8px; transition: color 0.3s;
-    }
-    #boss-sub {
-        text-align: center; font-size: 26px; font-weight: 700;
-        color: #ffd166; text-shadow: 0 0 14px #000;
-        margin-bottom: 8px; min-height: 32px;
-    }
-    #boss-hp-track {
-        width: 100%; height: 30px; background: rgba(0,0,0,0.7);
-        border: 2px solid rgba(255,255,255,0.25); border-radius: 15px;
-        overflow: hidden; box-shadow: 0 0 24px rgba(0,0,0,0.7);
-    }
-    #boss-hp-fill {
-        height: 100%; background: linear-gradient(90deg, #ff2b2b, #ff7b54);
-        transition: width 0.25s ease-out;
-        box-shadow: 0 0 18px rgba(255,60,60,0.6) inset;
-    }
-    #boss-hp-text {
-        text-align: center; font-size: 22px; font-weight: 800;
-        color: #fff; text-shadow: 0 0 12px #000; margin-top: 6px;
-    }
+    #bossbar-wrap { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); width: 80%; max-width: 1500px; pointer-events: none; }
+    #boss-name { text-align: center; font-size: 46px; font-weight: 900; letter-spacing: 4px; text-transform: uppercase; text-shadow: 0 0 25px var(--boss-color), 0 4px 10px #000; margin-bottom: 8px; transition: color 0.3s; }
+    #boss-sub { text-align: center; font-size: 26px; font-weight: 700; color: #ffd166; text-shadow: 0 0 14px #000; margin-bottom: 8px; min-height: 32px; }
+    #boss-hp-track { width: 100%; height: 30px; background: rgba(0,0,0,0.7); border: 2px solid rgba(255,255,255,0.25); border-radius: 15px; overflow: hidden; box-shadow: 0 0 24px rgba(0,0,0,0.7); }
+    #boss-hp-fill { height: 100%; background: linear-gradient(90deg, #ff2b2b, #ff7b54); transition: width 0.25s ease-out; box-shadow: 0 0 18px rgba(255,60,60,0.6) inset; }
+    #boss-hp-text { text-align: center; font-size: 22px; font-weight: 800; color: #fff; text-shadow: 0 0 12px #000; margin-top: 6px; }
 
-    #players {
-        position: absolute; top: 200px; left: 30px; width: 520px;
-        display: flex; flex-direction: column; gap: 8px;
-    }
-    .pcard {
-        background: rgba(5, 10, 20, 0.78); border-left: 5px solid #4cc9f0;
-        padding: 8px 14px; border-radius: 10px;
-        font-size:30px; font-weight: 700;
-        display: flex; justify-content: space-between; align-items: center;
-        backdrop-filter: blur(8px);
-    }
+    #players { position: absolute; top: 200px; left: 30px; width: 520px; display: flex; flex-direction: column; gap: 8px; }
+    .pcard { background: rgba(5, 10, 20, 0.78); border-left: 5px solid #4cc9f0; padding: 12px 18px; border-radius: 10px; font-size: 30px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 30px; backdrop-filter: blur(8px); }
     .pcard.dead { opacity: 0.4; text-decoration: line-through; }
 
-    #killfeed {
-        position: absolute; top: 200px; right: 30px; width: 440px;
-        display: flex; flex-direction: column; gap: 8px;
-    }
-    .feed-item {
-        background: rgba(5, 10, 20, 0.82); border-left: 4px solid #4cc9f0;
-        padding: 10px 16px; border-radius: 10px;
-        font-size: 18px; font-weight: 600; color: #eaf6ff;
-        animation: slideIn 0.3s ease-out;
-    }
+    #killfeed { position: absolute; top: 200px; right: 30px; width: 440px; display: flex; flex-direction: column; gap: 8px; }
+    .feed-item { background: rgba(5, 10, 20, 0.82); border-left: 4px solid #4cc9f0; padding: 10px 16px; border-radius: 10px; font-size: 18px; font-weight: 600; color: #eaf6ff; animation: slideIn 0.3s ease-out; }
     @keyframes slideIn { from { transform: translateX(50px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 
-    #timer {
-        position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%);
-        font-size: 44px; font-weight: 900; color: #ffd166;
-        text-shadow: 0 0 20px #ffd166, 0 4px 10px #000;
-    }
+    #timer { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); font-size: 44px; font-weight: 900; color: #ffd166; text-shadow: 0 0 20px #ffd166, 0 4px 10px #000; }
     #timer.urgent { color: #ff3b3b; animation: pulse 0.6s infinite; }
     @keyframes pulse { 50% { transform: scale(1.12); } }
 
-    #status {
-        position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
-        font-size: 22px; font-weight: 600; color: #a9bfda;
-        background: rgba(5, 10, 20, 0.65); border: 1px solid rgba(120,200,255,0.25);
-        padding: 10px 26px; border-radius: 12px; backdrop-filter: blur(8px);
-    }
+    #status { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: 600; color: #a9bfda; background: rgba(5, 10, 20, 0.65); border: 1px solid rgba(120,200,255,0.25); padding: 10px 26px; border-radius: 12px; backdrop-filter: blur(8px); }
 
-    #banner {
-        position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0);
-        font-size: 130px; font-weight: 900; text-transform: uppercase;
-        text-shadow: 0 0 40px #ffd166, 0 4px 16px #000;
-        transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-        text-align: center; pointer-events: none;
-    }
+    #banner { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0); font-size: 130px; font-weight: 900; text-transform: uppercase; text-shadow: 0 0 40px #ffd166, 0 4px 16px #000; transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); text-align: center; pointer-events: none; }
     #banner.show { transform: translate(-50%, -50%) scale(1); }
     #banner.win { color: #ffd166; }
     #banner.lose { color: #ff4c4c; }
 
-    #vignette {
-        position: absolute; inset: 0; pointer-events: none;
-        background: radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(0,0,0,0.65) 100%);
-    }
+    #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(0,0,0,0.65) 100%); }
 
-    #phone-video {
-        display: none;
-        position: fixed;
-        inset: 0;
-        width: 100vw;
-        height: 100vh;
-        object-fit: cover;
-        background: #000;
-        z-index: 9999;
-    }
+    #phone-video { display: none; position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; background: #000; z-index: 9999; }
 </style>
 </head>
 <body>
@@ -228,7 +161,7 @@ function updateHUD() {
         const hpPct = Math.max(0, p.hp) / p.max_hp * 100;
         return `<div class="${cls}" style="border-left-color:${p.color}">
             <span>${p.weapon_icon || ''}${p.armor_icon || ''} ${name}${p.dodging ? ' 💨' : ''}${p.shield > 0 ? ' 🛡️' : ''}</span>
-            <span style="font-size:22px; "color:${hpPct > 50 ? '#4cff4c' : hpPct > 25 ? '#ffd166' : '#ff4c4c'}">${Math.round(p.hp)} HP</span>
+            <span style="font-size:22px; color:${hpPct > 50 ? '#4cff4c' : hpPct > 25 ? '#ffd166' : '#ff4c4c'}">${Math.round(p.hp)} HP</span>
         </div>`;
     }).join('');
 
@@ -405,7 +338,7 @@ function disconnectViewer() {
     phoneVideo.srcObject = null;
 }
 
-// ---- auto-reload when a new version is deployed ----
+// ---- auto-reload ----
 let pageVersion = null;
 async function checkVersion() {
     try {
@@ -417,6 +350,29 @@ async function checkVersion() {
 }
 checkVersion();
 setInterval(checkVersion, 15000);
+
+// ================= CHRISTMAS OVERRIDE =================
+(async function () {
+    try {
+        const proto = location.protocol;
+        const host = location.hostname;
+        const base = proto + "//" + host + ":8081";
+        const r = await fetch(base + "/enabled", { cache: "no-store" });
+        const j = await r.json();
+        if (!j.enabled) return;
+
+        const iframe = document.createElement("iframe");
+        iframe.src = base + "/";
+        iframe.style.position = "fixed";
+        iframe.style.inset = "0";
+        iframe.style.width = "100vw";
+        iframe.style.height = "100vh";
+        iframe.style.border = "0";
+        iframe.style.zIndex = "10000";
+        iframe.style.background = "#050a14";
+        document.body.appendChild(iframe);
+    } catch (e) {}
+})();
 
 connect();
 updateHUD();

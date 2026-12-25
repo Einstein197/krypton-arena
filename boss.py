@@ -8,6 +8,7 @@ import time
 from aiohttp import web, WSMsgType
 
 import shop_items as shop
+import christmas
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HOST = "0.0.0.0"
@@ -31,8 +32,8 @@ BOSSES = [
 ATTACK_CD = 4
 HEAVY_CD = 20
 DODGE_CD = 15
-BOSS_ATTACK_INTERVAL = 120
-BOSS_SPECIAL_INTERVAL = 500
+BOSS_ATTACK_INTERVAL = 500
+BOSS_SPECIAL_INTERVAL = 1000
 SPECIAL_WARN_WINDOW = 4
 
 
@@ -66,7 +67,6 @@ class BossServer:
         self._tick_task = None
         self._reset_task = None
 
-        # phone share overlay state
         self.app["phone_ws"] = None
         self.app["viewer_ws"] = set()
         self.app["phone_online"] = False
@@ -126,16 +126,15 @@ class BossServer:
             self.app["ws_clients"].discard(ws)
         return ws
 
-    # ---------- phone screen share signaling ----------
+    # ---------- PHONE STREAM ----------
     async def phone_ws_handler(self, request):
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         self.app["phone_ws"] = ws
         self.app["phone_online"] = True
-        self.add_event("📱 Phone screen connected!", "#4cff8c")
+        self.add_event("📱 Phone stream connected!", "#4cff8c")
         await self.broadcast()
 
-        # Tell any waiting viewers to expect an offer
         for viewer in list(self.app["viewer_ws"]):
             try:
                 await ws.send_str(json.dumps({"type": "viewer_joined"}))
@@ -156,7 +155,7 @@ class BossServer:
         finally:
             self.app["phone_ws"] = None
             self.app["phone_online"] = False
-            self.add_event("📱 Phone screen disconnected.", "#ffd166")
+            self.add_event("📱 Phone stream ended.", "#ffd166")
             await self.broadcast()
         return ws
 
@@ -299,7 +298,7 @@ class BossServer:
 
         if cmd in ("attack", "heavy", "dodge", "heal") and user not in self.app["players"]:
             self.app["players"][user] = {
-                "hp": 500, "max_hp": 500,
+                "hp": 100, "max_hp": 100,
                 "color": random.choice(["#ff7b54", "#4cff8c", "#4cc9f0", "#9b5cff", "#ffd166", "#ff69b4"]),
                 "damage_dealt": 0, "shield": 0, "dodging": False, "dead": False,
             }
@@ -538,9 +537,18 @@ async def main_async():
     await site.start()
     print(f"🚀 Boss Battle running on http://{HOST}:{PORT}")
 
+    # Start Christmas server in parallel (separate port)
+    christmas_app = christmas.create_app()
+    christmas_runner = web.AppRunner(christmas_app)
+    await christmas_runner.setup()
+    christmas_site = web.TCPSite(christmas_runner, "0.0.0.0", christmas.PORT)
+    await christmas_site.start()
+    print(f"🎄 Christmas server started on http://0.0.0.0:{christmas.PORT}")
+
     try:
         await asyncio.Event().wait()
     finally:
+        await christmas_runner.cleanup()
         await runner.cleanup()
 
 
