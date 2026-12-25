@@ -7,7 +7,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HOST = "0.0.0.0"
 PORT = int(os.getenv("CHRISTMAS_PORT", "8081"))
 
-COOLDOWN_SECONDS = 300
+COOLDOWN_SECONDS = 60
 TOTAL_LIGHTS = 60
 
 lights = [False] * TOTAL_LIGHTS
