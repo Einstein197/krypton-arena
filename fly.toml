@@ -1,7 +1,4 @@
 # fly.toml app configuration file generated for krypton-arena on 2026-12-23T03:05:16Z
-#
-# See https://docs.fly.io/reference/configuration for information about how to use this file.
-#
 
 app = 'krypton-arena'
 primary_region = 'iad'
@@ -11,13 +8,26 @@ primary_region = 'iad'
 
 [env]
   PORT = '8080'
+  CHRISTMAS_PORT = '8081'
 
+# ---- Boss battle (8080) ----
 [http_service]
   internal_port = 8080
   force_https = true
   auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 1
+
+# ---- Christmas tree (8081) ----
+[[services]]
+  internal_port = 8081
+  protocol = 'tcp'
+  auto_stop_machines = 'off'
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[services.ports]]
+    port = 8081
 
 [[vm]]
   cpu_kind = 'shared'

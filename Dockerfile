@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY boss.py boss.html phone.html shop_items.py christmas.py christmas.html ./
 
 ENV PORT=8080
-EXPOSE 8080
+ENV CHRISTMAS_PORT=8081
+EXPOSE 8080 8081
 
 CMD ["python", "boss.py"]
