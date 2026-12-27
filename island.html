@@ -25,7 +25,6 @@
         text-shadow: 0 0 12px #000;
     }
 
-    /* Raid timer — centered above the grid (over the island area) */
     #raid-timer {
         position: absolute; top: 130px; left: 50%; transform: translateX(-50%);
         font-size: 24px; font-weight: 800; color: #ffd166;
@@ -39,7 +38,6 @@
     #raid-timer.urgent { color: #ff4c4c; animation: pulse 0.7s infinite; border-color: rgba(255, 76, 76, 0.65); }
     @keyframes pulse { 50% { transform: translateX(-50%) scale(1.08); } }
 
-    /* Raid banner — above the grid */
     #raid-banner {
         position: absolute; top: 190px; left: 50%;
         transform: translate(-50%, 0) scale(0);
@@ -75,7 +73,6 @@
     }
     @keyframes slideIn { from { transform: translateX(50px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 
-    /* Hint — left side, stacked over multiple lines */
     #hint {
         position: absolute; bottom: 200px; left: 30px;
         max-width: 450px;
@@ -92,6 +89,18 @@
     #vignette {
         position: absolute; inset: 0; pointer-events: none;
         background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,0.75) 100%);
+    }
+
+    /* Phone screen share overlay — hidden until phone connects */
+    #phone-video {
+        display: none;
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        object-fit: cover;
+        background: #000;
+        z-index: 9999;
     }
 </style>
 </head>
@@ -114,6 +123,8 @@
 </div>
 <div id="vignette"></div>
 
+<video id="phone-video" autoplay playsinline muted></video>
+
 <script>
 const canvas = document.getElementById('island');
 const ctx = canvas.getContext('2d');
@@ -126,6 +137,7 @@ const raidTimerEl = document.getElementById('raid-timer');
 const raidBannerEl = document.getElementById('raid-banner');
 const lbEl = document.getElementById('leaderboard');
 const feedEl = document.getElementById('feed');
+const phoneVideo = document.getElementById('phone-video');
 
 let state = { rows: 4, cols: 4, plots: [], players: {}, next_raid_in: 0, raid: null, events: [], time: 0 };
 let lastEventId = 0;
@@ -341,9 +353,72 @@ function draw(t) {
     requestAnimationFrame(draw);
 }
 
+// ================= PHONE STREAM OVERLAY =================
+let phoneOnline = false;
+let viewerWS = null;
+let viewerPC = null;
+
+async function pollPhoneStatus() {
+    try {
+        const r = await fetch('/phone_status', { cache: 'no-store' });
+        const data = await r.json();
+        const nowOnline = data.online === true;
+
+        if (nowOnline && !phoneOnline) {
+            phoneOnline = true;
+            phoneVideo.style.display = 'block';
+            connectViewer();
+        } else if (!nowOnline && phoneOnline) {
+            phoneOnline = false;
+            phoneVideo.style.display = 'none';
+            disconnectViewer();
+        }
+    } catch (e) {}
+    setTimeout(pollPhoneStatus, 1500);
+}
+
+function connectViewer() {
+    if (viewerWS && viewerWS.readyState === WebSocket.OPEN) return;
+    const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/viewer_ws";
+    viewerWS = new WebSocket(url);
+
+    viewerWS.onmessage = async (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'offer') {
+            if (viewerPC) viewerPC.close();
+            viewerPC = new RTCPeerConnection({
+                iceServers: [
+                    { urls: "stun:stun.l.google.com:19302" },
+                    { urls: "stun:stun1.l.google.com:19302" }
+                ]
+            });
+            viewerPC.ontrack = (ev) => { phoneVideo.srcObject = ev.streams[0]; };
+            viewerPC.onicecandidate = (ev) => {
+                if (ev.candidate && viewerWS.readyState === WebSocket.OPEN) {
+                    viewerWS.send(JSON.stringify({ type: 'ice', candidate: ev.candidate }));
+                }
+            };
+            await viewerPC.setRemoteDescription({ type: 'offer', sdp: msg.sdp });
+            const answer = await viewerPC.createAnswer();
+            await viewerPC.setLocalDescription(answer);
+            viewerWS.send(JSON.stringify({ type: 'answer', sdp: answer.sdp }));
+        } else if (msg.type === 'ice' && viewerPC) {
+            try { await viewerPC.addIceCandidate(msg.candidate); } catch (e) {}
+        }
+    };
+    viewerWS.onclose = () => { viewerWS = null; };
+}
+
+function disconnectViewer() {
+    if (viewerPC) { viewerPC.close(); viewerPC = null; }
+    if (viewerWS) { viewerWS.close(); viewerWS = null; }
+    phoneVideo.srcObject = null;
+}
+
 recomputeGrid();
 connect();
 updateHud();
+pollPhoneStatus();
 requestAnimationFrame(draw);
 </script>
 </body>
