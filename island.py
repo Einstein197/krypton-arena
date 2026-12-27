@@ -35,6 +35,7 @@ COSTS = {
     "tower":   50,
 }
 EXPAND_COST = 60
+START_COINS = 100
 
 
 def new_plot():
@@ -61,7 +62,6 @@ def load_state():
         try:
             with open(DATA_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            # migrate old plots: remove "owner" field if present
             for pl in data.get("plots", []):
                 pl.pop("owner", None)
                 pl.setdefault("builder", None)
@@ -97,8 +97,13 @@ def add_event(text, color="#ffd166"):
 def ensure_player(name):
     p = state["players"].get(name)
     if not p:
-        p = {"kryptonites": 0, "stone": 0, "raids_defended": 0, "harvests": 0}
+        p = {"coins": START_COINS, "stone": 0, "raids_defended": 0, "harvests": 0}
         state["players"][name] = p
+    else:
+        # migrate old saves
+        if "coins" not in p:
+            p["coins"] = START_COINS
+        p.pop("kryptonites", None)
     return p
 
 
@@ -183,7 +188,7 @@ async def command_handler(request):
         now = time.time()
         changed = False
 
-        # ---- build on any empty plot ----
+        # ---- build ----
         if cmd == "build":
             r, c, b = data.get("row"), data.get("col"), data.get("building")
             if r is None or c is None or not b:
@@ -198,9 +203,9 @@ async def command_handler(request):
             if plot["building"]:
                 return err(f"plot ({r+1},{c+1}) already has {plot['building']}")
             cost = COSTS[b]
-            if p["kryptonites"] < cost:
-                return err(f"need {cost} kryptonites (have {p['kryptonites']})")
-            p["kryptonites"] -= cost
+            if p["coins"] < cost:
+                return err(f"need {cost} coins (have {p['coins']})")
+            p["coins"] -= cost
             plot["building"] = b
             plot["builder"] = user
             if b in CROPS:
@@ -211,10 +216,10 @@ async def command_handler(request):
                 plot["ready_at"] = 0
                 plot["stored"] = 0
                 plot["house_prog"] = 0
-            add_event(f"🏗️ {user} built {b} at ({r+1},{c+1}) for {cost} 💎", "#4cff8c")
+            add_event(f"🏗️ {user} built {b} at ({r+1},{c+1}) for {cost} coins", "#4cff8c")
             changed = True
 
-        # ---- harvest — the ONLY action that removes a building ----
+        # ---- harvest (only thing that removes a building) ----
         elif cmd == "harvest":
             r, c = data.get("row"), data.get("col")
             if r is None or c is None:
@@ -230,15 +235,15 @@ async def command_handler(request):
             if now < (plot["ready_at"] or 0):
                 return err(f"not ready — {int(plot['ready_at']-now)}s left")
             gain = CROPS[b]["yield"]
-            p["kryptonites"] += gain
+            p["coins"] += gain
             p["harvests"] += 1
             plot["building"] = None
             plot["builder"] = None
             plot["ready_at"] = 0
-            add_event(f"🌾 {user} harvested {b} for {gain} 💎", "#ffd166")
+            add_event(f"🌾 {user} harvested {b} for {gain} coins", "#ffd166")
             changed = True
 
-        # ---- mine — collecting stone from a mine (mine stays) ----
+        # ---- mine ----
         elif cmd == "mine":
             r, c = data.get("row"), data.get("col")
             if r is None or c is None:
@@ -258,7 +263,7 @@ async def command_handler(request):
             add_event(f"⛏️ {user} mined {gain} stone", "#a0a0ff")
             changed = True
 
-        # ---- collect — collecting kryptonites from a house (house stays) ----
+        # ---- collect ----
         elif cmd == "collect":
             r, c = data.get("row"), data.get("col")
             if r is None or c is None:
@@ -273,12 +278,12 @@ async def command_handler(request):
             stored = plot.get("stored", 0)
             if stored <= 0:
                 return err("house has nothing stored yet")
-            p["kryptonites"] += stored
+            p["coins"] += stored
             plot["stored"] = 0
-            add_event(f"🏠 {user} collected {stored} 💎 from house", "#ffd166")
+            add_event(f"🏠 {user} collected {stored} coins from house", "#ffd166")
             changed = True
 
-        # ---- expand island (stone) ----
+        # ---- expand ----
         elif cmd == "expand":
             if state["rows"] >= MAX_ROWS and state["cols"] >= MAX_COLS:
                 return err("island is already at max size")
@@ -296,8 +301,12 @@ async def command_handler(request):
             add_event(f"🌍 {user} expanded the island! Now {state['rows']}×{state['cols']}", "#4cc9f0")
             changed = True
 
+        # ---- balance check ----
+        elif cmd == "coins":
+            return web.json_response({"ok": True, "coins": p["coins"], "stone": p["stone"]})
+
         else:
-            return err("unknown cmd — try !build / !harvest / !mine / !collect / !expand")
+            return err("unknown cmd — try !build / !harvest / !mine / !collect / !expand / !coins")
 
         if changed:
             save_state()
@@ -349,17 +358,15 @@ async def tick_loop():
         if state["raid_active"] and now >= state["raid_active"]["ends_at"]:
             damage = state["raid_active"]["damage"]
             raiders = state["raid_active"]
-            # defenders = anyone who built something (has a plot with builder=name)
             builders = sorted(set(pl["builder"] for pl in state["plots"] if pl["builder"]))
             if builders:
                 share = max(1, 30 // len(builders))
                 for name in builders:
-                    state["players"][name]["kryptonites"] += share
+                    ensure_player(name)["coins"] += share
                     state["players"][name]["raids_defended"] += 1
-                add_event(f"🛡️ {raiders['name']} repelled by {len(builders)} defenders — {share} 💎 each", "#4cff8c")
+                add_event(f"🛡️ {raiders['name']} repelled by {len(builders)} defenders — {share} coins each", "#4cff8c")
             else:
                 add_event(f"💀 {raiders['name']} swept the empty island!", "#ff4c4c")
-            # raid only destroys crops (never walls, towers, mines, houses)
             for _ in range(min(damage // 4 + 1, len(state["plots"]))):
                 crops = [pl for pl in state["plots"] if pl["building"] in CROPS]
                 if not crops:
