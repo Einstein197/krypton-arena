@@ -25,24 +25,32 @@
         text-shadow: 0 0 12px #000;
     }
 
+    /* Raid timer — centered above the grid (over the island area) */
     #raid-timer {
-        position: absolute; top: 118px; left: 50%; transform: translateX(-50%);
-        font-size: 26px; font-weight: 800; color: #ffd166;
-        text-shadow: 0 0 16px #000;
+        position: absolute; top: 130px; left: 50%; transform: translateX(-50%);
+        font-size: 24px; font-weight: 800; color: #ffd166;
+        text-shadow: 0 0 18px #000;
+        background: rgba(5, 10, 20, 0.7);
+        border: 1px solid rgba(255, 209, 102, 0.4);
+        padding: 8px 18px; border-radius: 12px;
+        backdrop-filter: blur(8px);
+        white-space: nowrap;
     }
-    #raid-timer.urgent { color: #ff4c4c; animation: pulse 0.7s infinite; }
-    @keyframes pulse { 50% { transform: scale(1.08); } }
+    #raid-timer.urgent { color: #ff4c4c; animation: pulse 0.7s infinite; border-color: rgba(255, 76, 76, 0.65); }
+    @keyframes pulse { 50% { transform: translateX(-50%) scale(1.08); } }
 
+    /* Raid banner — above the grid */
     #raid-banner {
-        position: absolute; top: 50%; left: 50%;
-        transform: translate(-50%, -50%) scale(0);
-        font-size: 90px; font-weight: 900; text-transform: uppercase;
+        position: absolute; top: 190px; left: 50%;
+        transform: translate(-50%, 0) scale(0);
+        font-size: 56px; font-weight: 900; text-transform: uppercase;
         color: #ff4c4c;
-        text-shadow: 0 0 40px #ff4c4c, 0 4px 16px #000;
+        text-shadow: 0 0 30px #ff4c4c, 0 4px 16px #000;
         transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
         text-align: center; line-height: 1.05; pointer-events: none;
+        white-space: nowrap;
     }
-    #raid-banner.show { transform: translate(-50%, -50%) scale(1); }
+    #raid-banner.show { transform: translate(-50%, 0) scale(1); }
 
     #leaderboard {
         position: absolute; top: 150px; left: 30px; width: 340px;
@@ -67,13 +75,19 @@
     }
     @keyframes slideIn { from { transform: translateX(50px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 
+    /* Hint — left side, stacked over multiple lines */
     #hint {
-        position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
-        font-size: 20px; font-weight: 700; color: #cfe2ff;
-        background: rgba(5, 10, 20, 0.65); border: 1px solid rgba(120, 200, 255, 0.3);
-        padding: 10px 22px; border-radius: 12px;
-        backdrop-filter: blur(8px); white-space: nowrap;
+        position: absolute; bottom: 300px; left: 30px;
+        max-width: 360px;
+        font-size: 16px; line-height: 1.5; font-weight: 600;
+        color: #cfe2ff;
+        background: rgba(5, 10, 20, 0.72);
+        border: 1px solid rgba(120, 200, 255, 0.3);
+        padding: 14px 18px; border-radius: 12px;
+        backdrop-filter: blur(8px);
+        white-space: normal;
     }
+    #hint b { color: #ffe9b0; font-weight: 800; }
 
     #vignette {
         position: absolute; inset: 0; pointer-events: none;
@@ -91,7 +105,12 @@
     <div id="raid-banner"></div>
     <div id="leaderboard"></div>
     <div id="feed"></div>
-    <div id="hint">!build r c wheat|corn|pumpkin|mine|house|wall|tower • !harvest r c • !mine r c • !collect r c</div>
+    <div id="hint">
+        <b>!build</b> &lt;row&gt; &lt;col&gt; &lt;wheat|corn|pumpkin|mine|house|wall|tower&gt;<br>
+        <b>!harvest</b> &lt;row&gt; &lt;col&gt; — harvest a ready crop<br>
+        <b>!mine</b> &lt;row&gt; &lt;col&gt; — collect stone from a mine<br>
+        <b>!collect</b> &lt;row&gt; &lt;col&gt; — collect coins from a house
+    </div>
 </div>
 <div id="vignette"></div>
 
@@ -108,32 +127,160 @@ const raidBannerEl = document.getElementById('raid-banner');
 const lbEl = document.getElementById('leaderboard');
 const feedEl = document.getElementById('feed');
 
-let state = { rows: 8, cols: 8, plots: [], players: {}, next_raid_in: 0, raid: null, events: [], time: 0 };
+let state = { rows: 4, cols: 4, plots: [], players: {}, next_raid_in: 0, raid: null, events: [], time: 0 };
 let lastEventId = 0;
 let t = 0;
 
-const CELL_W = 110;
-const CELL_H = 55;
-let ORIGIN_X = 0, ORIGIN_Y = 0;
+let CELL = 160;
+let GRID_X = 0, GRID_Y = 0;
 
-function recomputeOrigin() {
-    const rows = state.rows || 8;
-    const cols = state.cols || 8;
-    ORIGIN_X = canvas.width / 2 - (cols - rows) * (CELL_W / 2) / 2;
-    ORIGIN_Y = 230;
+function recomputeGrid() {
+    const rows = state.rows || 4;
+    const cols = state.cols || 4;
+
+    const maxW = canvas.width - 700;
+    const maxH = canvas.height - 440;
+    CELL = Math.floor(Math.min(maxW / cols, maxH / rows, 220));
+    CELL = Math.max(CELL, 60);
+
+    GRID_X = canvas.width / 2 - (cols * CELL) / 2;
+    GRID_Y = 300;
 }
 
-function isoToScreen(r, c) {
-    const x = ORIGIN_X + (c - r) * (CELL_W / 2);
-    const y = ORIGIN_Y + (c + r) * (CELL_H / 2);
-    return { x, y };
+function drawWater(t) {
+    const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    g.addColorStop(0, "#0a1e3d");
+    g.addColorStop(1, "#04102a");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    for (let i = 0; i < 6; i++) {
+        const y = 100 + i * 160 + Math.sin(t * 0.001 + i) * 8;
+        ctx.beginPath();
+        for (let x = 0; x <= canvas.width; x += 40) {
+            const yy = y + Math.sin(x * 0.01 + t * 0.002 + i) * 6;
+            if (x === 0) ctx.moveTo(x, yy);
+            else ctx.lineTo(x, yy);
+        }
+        ctx.strokeStyle = "rgba(120, 200, 255, 0.1)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+}
+
+const ICONS = {
+    wheat: "🌾", corn: "🌽", pumpkin: "🎃",
+    mine: "⛏️", house: "🏠", wall: "🧱", tower: "🗼"
+};
+
+function drawPlot(plot, r, c, t) {
+    const x = GRID_X + c * CELL;
+    const y = GRID_Y + r * CELL;
+    const cx = x + CELL / 2;
+    const cy = y + CELL / 2;
+
+    const building = plot.building;
+    let fill;
+    if (!building) fill = "#8a7a56";
+    else if (building === "wall") fill = "#5a4a3a";
+    else if (building === "tower") fill = "#4a5a6a";
+    else if (building === "house") fill = "#6a4a3a";
+    else if (building === "mine") fill = "#4a4a4a";
+    else fill = "#2e6b3e";
+
+    ctx.fillStyle = fill;
+    ctx.fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
+    ctx.strokeStyle = "rgba(0,0,0,0.55)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 2, y + 2, CELL - 4, CELL - 4);
+
+    // coordinate label: top-left corner
+    ctx.save();
+    ctx.font = `bold ${Math.max(16, Math.floor(CELL * 0.14))}px 'Segoe UI', sans-serif`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(0,0,0,0.75)";
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeText(`${r+1},${c+1}`, x + 10, y + 8);
+    ctx.fillText(`${r+1},${c+1}`, x + 10, y + 8);
+    ctx.restore();
+
+    // builder name top-right
+    if (plot.builder) {
+        ctx.save();
+        ctx.font = `bold ${Math.max(11, Math.floor(CELL * 0.09))}px 'Segoe UI', sans-serif`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "top";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(0,0,0,0.7)";
+        ctx.fillStyle = "rgba(255,255,255,0.85)";
+        ctx.strokeText(plot.builder, x + CELL - 10, y + 10);
+        ctx.fillText(plot.builder, x + CELL - 10, y + 10);
+        ctx.restore();
+    }
+
+    // building icon center
+    if (building) {
+        ctx.font = `${Math.floor(CELL * 0.42)}px serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(ICONS[building] || "❓", cx, cy);
+        ctx.textBaseline = "alphabetic";
+
+        if (plot.ready) {
+            const pulse = 0.6 + 0.4 * Math.sin(t * 0.006);
+            ctx.beginPath();
+            ctx.arc(cx, cy, CELL * 0.32, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(76, 255, 140, ${pulse})`;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        } else if (plot.ready_in > 0) {
+            const m = Math.floor(plot.ready_in / 60);
+            const s = plot.ready_in % 60;
+            ctx.font = `bold ${Math.max(12, Math.floor(CELL * 0.12))}px sans-serif`;
+            ctx.textAlign = "center";
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "rgba(0,0,0,0.75)";
+            ctx.fillStyle = "#ffd166";
+            ctx.strokeText(`${m}:${String(s).padStart(2, "0")}`, cx, y + CELL - 20);
+            ctx.fillText(`${m}:${String(s).padStart(2, "0")}`, cx, y + CELL - 20);
+        }
+        if (plot.stored > 0) {
+            ctx.font = `bold ${Math.max(13, Math.floor(CELL * 0.13))}px sans-serif`;
+            ctx.textAlign = "center";
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "rgba(0,0,0,0.75)";
+            ctx.fillStyle = "#ffd166";
+            ctx.strokeText(`🪙${plot.stored}`, cx, y + CELL - 20);
+            ctx.fillText(`🪙${plot.stored}`, cx, y + CELL - 20);
+        }
+    }
+}
+
+function drawIsland(t) {
+    const rows = state.rows || 4;
+    const cols = state.cols || 4;
+
+    ctx.fillStyle = "rgba(200, 180, 120, 0.22)";
+    ctx.fillRect(GRID_X - 26, GRID_Y - 26, cols * CELL + 52, rows * CELL + 52);
+    ctx.strokeStyle = "rgba(200, 180, 120, 0.45)";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(GRID_X - 26, GRID_Y - 26, cols * CELL + 52, rows * CELL + 52);
+
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            const idx = r * cols + c;
+            drawPlot(state.plots[idx] || {}, r, c, t);
+        }
+    }
 }
 
 function connect() {
     const ws = new WebSocket(WS_URL);
     ws.onmessage = (e) => {
         state = JSON.parse(e.data);
-        recomputeOrigin();
+        recomputeGrid();
         if (state.events) for (const ev of state.events) {
             if (ev.id > lastEventId) {
                 lastEventId = ev.id;
@@ -176,142 +323,12 @@ function updateHud() {
     ).join('');
 }
 
-function drawWater(t) {
-    const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    g.addColorStop(0, "#0a1e3d");
-    g.addColorStop(1, "#04102a");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    for (let i = 0; i < 6; i++) {
-        const y = 100 + i * 160 + Math.sin(t * 0.001 + i) * 8;
-        ctx.beginPath();
-        for (let x = 0; x <= canvas.width; x += 40) {
-            const yy = y + Math.sin(x * 0.01 + t * 0.002 + i) * 6;
-            if (x === 0) ctx.moveTo(x, yy);
-            else ctx.lineTo(x, yy);
-        }
-        ctx.strokeStyle = "rgba(120, 200, 255, 0.1)";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-    }
-}
-
-const ICONS = {
-    wheat: "🌾", corn: "🌽", pumpkin: "🎃",
-    mine: "⛏️", house: "🏠", wall: "🧱", tower: "🗼"
-};
-
-function drawPlot(plot, r, c, t) {
-    const { x, y } = isoToScreen(r, c);
-    const cx = x + CELL_W / 2;
-    const cy = y + CELL_H / 2;
-
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - CELL_H / 2);
-    ctx.lineTo(cx + CELL_W / 2, cy);
-    ctx.lineTo(cx, cy + CELL_H / 2);
-    ctx.lineTo(cx - CELL_W / 2, cy);
-    ctx.closePath();
-
-    const building = plot.building;
-    let fill;
-    if (!building) {
-        fill = "#8a7a56";
-    } else if (building === "wall") {
-        fill = "#5a4a3a";
-    } else if (building === "tower") {
-        fill = "#4a5a6a";
-    } else if (building === "house") {
-        fill = "#6a4a3a";
-    } else if (building === "mine") {
-        fill = "#4a4a4a";
-    } else {
-        fill = "#2e6b3e";
-    }
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,0.45)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.fillStyle = "rgba(255,255,255,0.35)";
-    ctx.font = "bold 12px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(`${r+1},${c+1}`, cx, cy + 4);
-
-    if (plot.builder) {
-        ctx.fillStyle = "rgba(255,255,255,0.75)";
-        ctx.font = "bold 11px sans-serif";
-        ctx.fillText(plot.builder, cx, cy - CELL_H / 2 + 12);
-    }
-
-    if (building) {
-        ctx.font = "28px serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(ICONS[building] || "❓", cx, cy - 4);
-        ctx.textBaseline = "alphabetic";
-
-        if (plot.ready) {
-            const pulse = 0.6 + 0.4 * Math.sin(t * 0.006);
-            ctx.beginPath();
-            ctx.arc(cx, cy - 4, 22, 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(76, 255, 140, ${pulse})`;
-            ctx.lineWidth = 3;
-            ctx.stroke();
-        } else if (plot.ready_in > 0) {
-            const m = Math.floor(plot.ready_in / 60);
-            const s = plot.ready_in % 60;
-            ctx.fillStyle = "#ffd166";
-            ctx.font = "bold 11px sans-serif";
-            ctx.textAlign = "center";
-            ctx.fillText(`${m}:${String(s).padStart(2, "0")}`, cx, cy + 18);
-        }
-        if (plot.stored > 0) {
-            ctx.fillStyle = "#ffd166";
-            ctx.font = "bold 12px sans-serif";
-            ctx.textAlign = "center";
-            ctx.fillText(`🪙${plot.stored}`, cx, cy + 18);
-        }
-    }
-}
-
-function drawIsland(t) {
-    const rows = state.rows || 8;
-    const cols = state.cols || 8;
-
-    const corners = [
-        isoToScreen(0, 0),
-        isoToScreen(0, cols - 1),
-        isoToScreen(rows - 1, cols - 1),
-        isoToScreen(rows - 1, 0),
-    ];
-    ctx.beginPath();
-    ctx.moveTo(corners[0].x + CELL_W / 2, corners[0].y - CELL_H / 2 - 18);
-    ctx.lineTo(corners[1].x + CELL_W / 2 + 18, corners[1].y);
-    ctx.lineTo(corners[2].x + CELL_W / 2, corners[2].y + CELL_H / 2 + 18);
-    ctx.lineTo(corners[3].x + CELL_W / 2 - 18, corners[3].y);
-    ctx.closePath();
-    ctx.fillStyle = "rgba(200, 180, 120, 0.18)";
-    ctx.fill();
-
-    for (let sum = 0; sum <= (rows - 1) + (cols - 1); sum++) {
-        for (let r = 0; r < rows; r++) {
-            const c = sum - r;
-            if (c < 0 || c >= cols) continue;
-            const idx = r * cols + c;
-            drawPlot(state.plots[idx] || {}, r, c, t);
-        }
-    }
-}
-
 function draw(t) {
     drawWater(t);
     drawIsland(t);
 
     const night = 0.5 + 0.5 * Math.sin((t * 0.001) % (Math.PI * 2));
-    ctx.fillStyle = `rgba(0, 0, 40, ${0.15 * night})`;
+    ctx.fillStyle = `rgba(0, 0, 40, ${0.12 * night})`;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     if (state.raid) {
@@ -324,7 +341,7 @@ function draw(t) {
     requestAnimationFrame(draw);
 }
 
-recomputeOrigin();
+recomputeGrid();
 connect();
 updateHud();
 requestAnimationFrame(draw);

@@ -10,7 +10,7 @@ DATA_FILE = os.path.join(BASE_DIR, "island_state.json")
 HOST = "0.0.0.0"
 PORT = int(os.getenv("PORT", "8080"))
 
-START_ROWS, START_COLS = 8, 8
+START_ROWS, START_COLS = 4, 4
 MAX_ROWS, MAX_COLS = 12, 12
 
 CROPS = {
