@@ -34,7 +34,7 @@
 </head>
 <body>
     <h1>📱 Krypton Stream</h1>
-    <p>Tap below to share your phone screen. The boss battle on stream will be replaced until you stop.</p>
+    <p>Tap below to share your screen. The island on stream will be replaced until you stop.</p>
     <button id="btn">Start Screen Share</button>
     <div id="status">Idle</div>
     <video id="preview" autoplay muted playsinline></video>
@@ -49,6 +49,7 @@ let ws;
 let pc;
 let currentStream;
 let active = false;
+let keepAliveTimer = null;
 
 function connectWS() {
     return new Promise((resolve, reject) => {
@@ -89,6 +90,28 @@ function createPeer() {
     }
 }
 
+// Keep the captured track alive even when the tab is in the background
+function startKeepAlive() {
+    if (keepAliveTimer) clearInterval(keepAliveTimer);
+    keepAliveTimer = setInterval(() => {
+        if (!currentStream) return;
+        // Re-enable the track (no-op if already enabled) — stops Chrome from
+        // pausing the capture when the tab is hidden / unfocused.
+        currentStream.getTracks().forEach(t => { t.enabled = true; });
+        // Ping the WebSocket so it doesn't get considered idle either.
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            try { ws.send(JSON.stringify({ type: "ping" })); } catch (e) {}
+        }
+    }, 5000);
+}
+
+function stopKeepAlive() {
+    if (keepAliveTimer) {
+        clearInterval(keepAliveTimer);
+        keepAliveTimer = null;
+    }
+}
+
 async function start() {
     try {
         currentStream = await navigator.mediaDevices.getDisplayMedia({
@@ -118,13 +141,16 @@ async function start() {
 
     currentStream.getVideoTracks()[0].onended = () => stop();
 
+    startKeepAlive();
+
     active = true;
     btn.innerText = "Stop Streaming";
     btn.classList.add("stop");
-    statusEl.innerText = "🟢 Streaming — boss battle hidden";
+    statusEl.innerText = "🟢 Streaming — you can switch windows now";
 }
 
 function stop() {
+    stopKeepAlive();
     if (currentStream) {
         currentStream.getTracks().forEach(t => t.stop());
         currentStream = null;
@@ -138,6 +164,20 @@ function stop() {
     btn.classList.remove("stop");
     statusEl.innerText = "Idle";
 }
+
+// Extra safety: if the tab is about to be hidden, try to keep the track alive
+document.addEventListener("visibilitychange", () => {
+    if (!currentStream) return;
+    currentStream.getTracks().forEach(t => { t.enabled = true; });
+});
+
+// Prevent accidental page unload while streaming
+window.addEventListener("beforeunload", (e) => {
+    if (active) {
+        e.preventDefault();
+        e.returnValue = "";
+    }
+});
 
 btn.onclick = () => {
     if (active) stop();
