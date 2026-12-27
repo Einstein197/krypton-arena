@@ -3,13 +3,12 @@ import json
 import os
 import random
 import time
-import traceback
-from aiohttp import web
+from aiohttp import web, WSMsgType
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-# Save on the Fly volume when it exists, otherwise next to this file (your PC)
 DATA_DIR = "/data" if os.path.isdir("/data") else BASE_DIR
 DATA_FILE = os.path.join(DATA_DIR, "island_state.json")
+
 HOST = "0.0.0.0"
 PORT = int(os.getenv("PORT", "8080"))
 
@@ -37,7 +36,6 @@ COSTS = {
     "wall":    30,
     "tower":   50,
 }
-EXPAND_COST = 60
 START_COINS = 100
 
 
@@ -79,6 +77,11 @@ state = load_state() or fresh_state()
 ws_clients = set()
 lock = asyncio.Lock()
 
+# --- phone screen share signaling state ---
+phone_ws = None
+viewer_ws = set()
+phone_online = False
+
 
 def save_state():
     try:
@@ -98,13 +101,14 @@ def add_event(text, color="#ffd166"):
 
 
 def ensure_player(name):
-    p = state["players"].setdefault(name, {})
-    # fill in anything missing, including on old saved players
-    p.setdefault("coins", START_COINS)
-    p.setdefault("stone", 0)
-    p.setdefault("raids_defended", 0)
-    p.setdefault("harvests", 0)
-    p.pop("kryptonites", None)
+    p = state["players"].get(name)
+    if not p:
+        p = {"coins": START_COINS, "stone": 0, "raids_defended": 0, "harvests": 0}
+        state["players"][name] = p
+    else:
+        if "coins" not in p:
+            p["coins"] = START_COINS
+        p.pop("kryptonites", None)
     return p
 
 
@@ -168,8 +172,78 @@ async def ws_handler(request):
     return ws
 
 
+# ==========================================
+# PHONE SCREEN SHARE SIGNALING
+# ==========================================
+
+async def phone_ws_handler(request):
+    global phone_ws, phone_online
+    ws = web.WebSocketResponse()
+    await ws.prepare(request)
+    phone_ws = ws
+    phone_online = True
+    add_event("📱 Phone stream connected!", "#4cff8c")
+    await broadcast()
+
+    for viewer in list(viewer_ws):
+        try:
+            await ws.send_str(json.dumps({"type": "viewer_joined"}))
+            break
+        except Exception:
+            pass
+
+    try:
+        async for msg in ws:
+            if msg.type == WSMsgType.TEXT:
+                for viewer in list(viewer_ws):
+                    try:
+                        await viewer.send_str(msg.data)
+                    except Exception:
+                        viewer_ws.discard(viewer)
+    except Exception:
+        pass
+    finally:
+        phone_ws = None
+        phone_online = False
+        add_event("📱 Phone stream ended.", "#ffd166")
+        await broadcast()
+    return ws
+
+
+async def viewer_ws_handler(request):
+    ws = web.WebSocketResponse()
+    await ws.prepare(request)
+    viewer_ws.add(ws)
+
+    if phone_ws is not None:
+        try:
+            await phone_ws.send_str(json.dumps({"type": "viewer_joined"}))
+        except Exception:
+            pass
+
+    try:
+        async for msg in ws:
+            if msg.type == WSMsgType.TEXT and phone_ws is not None:
+                try:
+                    await phone_ws.send_str(msg.data)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    finally:
+        viewer_ws.discard(ws)
+    return ws
+
+
+async def phone_status_handler(request):
+    return web.json_response({"online": phone_online})
+
+
+# ==========================================
+# ISLAND LOGIC
+# ==========================================
+
 def grow_island():
-    """Grow by one column (until 12 cols) then one row (until 12 rows)."""
     if state["cols"] < MAX_COLS:
         state["cols"] += 1
         for r in range(state["rows"]):
@@ -186,13 +260,10 @@ def grow_island():
 
 
 def maybe_auto_expand():
-    """If there are no empty plots left, grow the island."""
     if all(pl["building"] for pl in state["plots"]):
         return grow_island()
     return False
 
-
-# --------------------------------------------------------------------
 
 async def command_handler(request):
     try:
@@ -243,7 +314,6 @@ async def command_handler(request):
             add_event(f"🏗️ {user} built {b} at ({r+1},{c+1}) for {cost} coins", "#4cff8c")
             changed = True
 
-            # auto-expand if the island is now full
             if maybe_auto_expand():
                 changed = True
 
@@ -308,20 +378,11 @@ async def command_handler(request):
             add_event(f"🏠 {user} collected {stored} coins from house", "#ffd166")
             changed = True
 
-        elif cmd == "expand":
-            if state["rows"] >= MAX_ROWS and state["cols"] >= MAX_COLS:
-                return err("island is already at max size")
-            if p["stone"] < EXPAND_COST:
-                return err(f"need {EXPAND_COST} stone (have {p['stone']})")
-            p["stone"] -= EXPAND_COST
-            if grow_island():
-                changed = True
-
         elif cmd == "coins":
             return web.json_response({"ok": True, "coins": p["coins"], "stone": p["stone"]})
 
         else:
-            return err("unknown cmd — try !build / !harvest / !mine / !collect / !expand / !coins")
+            return err("unknown cmd — try !build / !harvest / !mine / !collect / !coins")
 
         if changed:
             save_state()
@@ -332,7 +393,10 @@ async def command_handler(request):
     return web.json_response({"ok": True})
 
 
-# --------------------------------------------------------------------
+# ==========================================
+# TICK LOOP — houses + raids
+# ==========================================
+
 RAID_TYPES = [
     {"name": "Wolves",  "icon": "🐺", "base_damage": 18},
     {"name": "Storm",   "icon": "⛈️", "base_damage": 14},
@@ -340,82 +404,81 @@ RAID_TYPES = [
 ]
 
 
-def tick():
-    now = time.time()
-    changed = False
-
-    for pl in state["plots"]:
-        if pl["building"] == "house":
-            stored = pl.get("stored", 0)
-            if stored < HOUSE_CAP:
-                prog = pl.get("house_prog", 0) + 1
-                if prog >= HOUSE_RATE:
-                    add = prog // HOUSE_RATE
-                    prog -= add * HOUSE_RATE
-                    pl["stored"] = min(HOUSE_CAP, stored + add)
-                    changed = True
-                pl["house_prog"] = prog
-
-    if not state["raid_active"] and now >= state["next_raid_at"]:
-        rt = random.choice(RAID_TYPES)
-        walls = sum(1 for pl in state["plots"] if pl["building"] == "wall")
-        towers = sum(1 for pl in state["plots"] if pl["building"] == "tower")
-        damage = max(4, rt["base_damage"] - walls * 2 - towers * 3)
-        state["raid_active"] = {
-            "type": rt["name"], "icon": rt["icon"],
-            "damage": damage, "ends_at": now + 90,
-        }
-        add_event(f"{rt['icon']} RAID: {rt['name']}! {damage} damage incoming — build walls or defend!", "#ff4c4c")
-        changed = True
-
-    raid = state["raid_active"]
-    if raid and now >= raid["ends_at"]:
-        # end the raid first, so an error below can't leave it stuck
-        state["raid_active"] = None
-        state["next_raid_at"] = now + random.uniform(RAID_MIN, RAID_MAX)
-        changed = True
-
-        builders = sorted(set(pl["builder"] for pl in state["plots"] if pl["builder"]))
-        if builders:
-            share = max(1, 30 // len(builders))
-            for name in builders:
-                p = ensure_player(name)
-                p["coins"] += share
-                p["raids_defended"] += 1
-            add_event(f"🛡️ {raid['name']} repelled by {len(builders)} defenders — {share} coins each", "#4cff8c")
-        else:
-            add_event(f"💀 {raid['name']} swept the empty island!", "#ff4c4c")
-
-        for _ in range(min(raid["damage"] // 4 + 1, len(state["plots"]))):
-            crops = [pl for pl in state["plots"] if pl["building"] in CROPS]
-            if not crops:
-                break
-            pl = random.choice(crops)
-            pl["building"] = None
-            pl["builder"] = None
-            pl["ready_at"] = 0
-            add_event("💥 A crop was destroyed!", "#ff7b54")
-
-    return changed
-
-
 async def tick_loop():
     while True:
-        await asyncio.sleep(1)
-        try:
-            async with lock:
-                if tick():
-                    save_state()
-            # send every second so the countdowns keep moving
-            await broadcast()
-        except Exception:
-            traceback.print_exc()
+        await asyncio.sleep(3)
+        now = time.time()
+        changed = False
 
+        for pl in state["plots"]:
+            if pl["building"] == "house":
+                stored = pl.get("stored", 0)
+                if stored < HOUSE_CAP:
+                    prog = pl.get("house_prog", 0) + 3
+                    if prog >= HOUSE_RATE:
+                        add = prog // HOUSE_RATE
+                        prog -= add * HOUSE_RATE
+                        pl["stored"] = min(HOUSE_CAP, stored + add)
+                        changed = True
+                    pl["house_prog"] = prog
+
+        if not state["raid_active"] and now >= state["next_raid_at"]:
+            rt = random.choice(RAID_TYPES)
+            walls = sum(1 for pl in state["plots"] if pl["building"] == "wall")
+            towers = sum(1 for pl in state["plots"] if pl["building"] == "tower")
+            damage = max(4, rt["base_damage"] - walls * 2 - towers * 3)
+            state["raid_active"] = {
+                "type": rt["name"], "icon": rt["icon"],
+                "damage": damage, "ends_at": now + 90,
+            }
+            add_event(f"{rt['icon']} RAID: {rt['name']}! {damage} damage incoming — build walls or defend!", "#ff4c4c")
+            changed = True
+
+        if state["raid_active"] and now >= state["raid_active"]["ends_at"]:
+            damage = state["raid_active"]["damage"]
+            raiders = state["raid_active"]
+            builders = sorted(set(pl["builder"] for pl in state["plots"] if pl["builder"]))
+            if builders:
+                share = max(1, 30 // len(builders))
+                for name in builders:
+                    ensure_player(name)["coins"] += share
+                    state["players"][name]["raids_defended"] += 1
+                add_event(f"🛡️ {raiders['name']} repelled by {len(builders)} defenders — {share} coins each", "#4cff8c")
+            else:
+                add_event(f"💀 {raiders['name']} swept the empty island!", "#ff4c4c")
+            for _ in range(min(damage // 4 + 1, len(state["plots"]))):
+                crops = [pl for pl in state["plots"] if pl["building"] in CROPS]
+                if not crops:
+                    break
+                pl = random.choice(crops)
+                pl["building"] = None
+                pl["builder"] = None
+                pl["ready_at"] = 0
+                add_event("💥 A crop was destroyed!", "#ff7b54")
+            state["raid_active"] = None
+            state["next_raid_at"] = now + random.uniform(RAID_MIN, RAID_MAX)
+            changed = True
+
+        if changed:
+            save_state()
+            await broadcast()
+
+
+# ==========================================
+# PAGE + STATUS HANDLERS
+# ==========================================
 
 async def index_handler(request):
     path = os.path.join(BASE_DIR, "island.html")
     if not os.path.exists(path):
         return web.Response(text="island.html not found", status=404)
+    return web.FileResponse(path, headers={"Cache-Control": "no-cache"})
+
+
+async def phone_page_handler(request):
+    path = os.path.join(BASE_DIR, "phone.html")
+    if not os.path.exists(path):
+        return web.Response(text="phone.html not found", status=404)
     return web.FileResponse(path, headers={"Cache-Control": "no-cache"})
 
 
@@ -432,9 +495,13 @@ async def status_handler(request):
 async def main_async():
     app = web.Application()
     app.router.add_get("/", index_handler)
+    app.router.add_get("/phone", phone_page_handler)
     app.router.add_get("/ws", ws_handler)
     app.router.add_post("/command", command_handler)
     app.router.add_get("/status", status_handler)
+    app.router.add_get("/phone_ws", phone_ws_handler)
+    app.router.add_get("/viewer_ws", viewer_ws_handler)
+    app.router.add_get("/phone_status", phone_status_handler)
 
     tick_task = asyncio.create_task(tick_loop())
 
