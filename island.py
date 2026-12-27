@@ -10,7 +10,6 @@ DATA_FILE = os.path.join(BASE_DIR, "island_state.json")
 HOST = "0.0.0.0"
 PORT = int(os.getenv("PORT", "8080"))
 
-# --- island size grows over time via !expand (with stone) ---
 START_ROWS, START_COLS = 8, 8
 MAX_ROWS, MAX_COLS = 12, 12
 
@@ -35,21 +34,11 @@ COSTS = {
     "wall":    30,
     "tower":   50,
 }
-EXPAND_COST = 60   # stone to add a row or column
-
-
-def load_state():
-    if os.path.exists(DATA_FILE):
-        try:
-            with open(DATA_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception as e:
-            print("load_state failed:", e)
-    return None
+EXPAND_COST = 60
 
 
 def new_plot():
-    return {"building": None, "owner": None, "ready_at": 0, "stored": 0, "house_prog": 0}
+    return {"building": None, "ready_at": 0, "stored": 0, "house_prog": 0, "builder": None}
 
 
 def fresh_state():
@@ -65,6 +54,22 @@ def fresh_state():
         "event_id": 0,
         "last_save": time.time(),
     }
+
+
+def load_state():
+    if os.path.exists(DATA_FILE):
+        try:
+            with open(DATA_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            # migrate old plots: remove "owner" field if present
+            for pl in data.get("plots", []):
+                pl.pop("owner", None)
+                pl.setdefault("builder", None)
+                pl.setdefault("house_prog", 0)
+            return data
+        except Exception as e:
+            print("load_state failed:", e)
+    return None
 
 
 state = load_state() or fresh_state()
@@ -97,14 +102,6 @@ def ensure_player(name):
     return p
 
 
-def find_owned_plot(name):
-    """Return (row, col) if user owns a plot, else None."""
-    for i, pl in enumerate(state["plots"]):
-        if pl["owner"] == name:
-            return divmod(i, state["cols"])
-    return None
-
-
 def payload():
     now = time.time()
     plots = []
@@ -119,7 +116,7 @@ def payload():
                 ready = True
         plots.append({
             "building": b,
-            "owner": pl["owner"],
+            "builder": pl.get("builder"),
             "ready": ready,
             "ready_in": ready_in,
             "stored": pl.get("stored", 0),
@@ -186,51 +183,11 @@ async def command_handler(request):
         now = time.time()
         changed = False
 
-        # ---- claim ----
-        if cmd == "claim":
-            # one plot per player
-            existing = find_owned_plot(user)
-            if existing:
-                return err(f"you already own plot ({existing[0]+1},{existing[1]+1}) — !release it first")
-
-            r, c = data.get("row"), data.get("col")
-            if r is None or c is None:
-                return err("usage: !claim <row> <col>")
-            r, c = int(r) - 1, int(c) - 1
-            if not (0 <= r < state["rows"] and 0 <= c < state["cols"]):
-                return err("out of bounds")
-            idx = r * state["cols"] + c
-            plot = state["plots"][idx]
-            if plot["owner"]:
-                return err(f"plot ({r+1},{c+1}) already claimed by {plot['owner']}")
-            plot["owner"] = user
-            add_event(f"🏝️ {user} claimed plot ({r+1},{c+1})!", "#4cc9f0")
-            changed = True
-
-        # ---- release ----
-        elif cmd == "release":
-            r, c = data.get("row"), data.get("col")
-            if r is None or c is None:
-                return err("usage: !release <row> <col>")
-            r, c = int(r) - 1, int(c) - 1
-            if not (0 <= r < state["rows"] and 0 <= c < state["cols"]):
-                return err("out of bounds")
-            idx = r * state["cols"] + c
-            plot = state["plots"][idx]
-            if plot["owner"] != user:
-                return err("that plot isn't yours")
-            plot["owner"] = None
-            plot["building"] = None
-            plot["ready_at"] = 0
-            plot["stored"] = 0
-            add_event(f"🔓 {user} released plot ({r+1},{c+1})", "#a9bfda")
-            changed = True
-
-        # ---- build ----
-        elif cmd == "build":
+        # ---- build on any empty plot ----
+        if cmd == "build":
             r, c, b = data.get("row"), data.get("col"), data.get("building")
             if r is None or c is None or not b:
-                return err("usage: !build <row> <col> <building>")
+                return err("usage: !build <row> <col> <wheat|corn|pumpkin|mine|house|wall|tower>")
             if b not in COSTS:
                 return err("unknown building")
             r, c = int(r) - 1, int(c) - 1
@@ -238,21 +195,14 @@ async def command_handler(request):
                 return err("out of bounds")
             idx = r * state["cols"] + c
             plot = state["plots"][idx]
-
-            # claimed plot: must be yours. unclaimed plot: anyone can build (shared!)
-            if plot["owner"] and plot["owner"] != user:
-                return err(f"plot owned by {plot['owner']}")
             if plot["building"]:
-                return err(f"plot already has {plot['building']}")
-
+                return err(f"plot ({r+1},{c+1}) already has {plot['building']}")
             cost = COSTS[b]
             if p["kryptonites"] < cost:
                 return err(f"need {cost} kryptonites (have {p['kryptonites']})")
             p["kryptonites"] -= cost
             plot["building"] = b
-            if not plot["owner"]:
-                plot["owner"] = user  # building on unclaimed land auto-claims it
-                add_event(f"🏝️ {user} claimed ({r+1},{c+1}) by building {b}!", "#4cc9f0")
+            plot["builder"] = user
             if b in CROPS:
                 plot["ready_at"] = now + CROPS[b]["grow"]
             elif b == "mine":
@@ -260,42 +210,44 @@ async def command_handler(request):
             elif b == "house":
                 plot["ready_at"] = 0
                 plot["stored"] = 0
+                plot["house_prog"] = 0
             add_event(f"🏗️ {user} built {b} at ({r+1},{c+1}) for {cost} 💎", "#4cff8c")
             changed = True
 
-        # ---- harvest ----
+        # ---- harvest — the ONLY action that removes a building ----
         elif cmd == "harvest":
             r, c = data.get("row"), data.get("col")
             if r is None or c is None:
                 return err("usage: !harvest <row> <col>")
             r, c = int(r) - 1, int(c) - 1
+            if not (0 <= r < state["rows"] and 0 <= c < state["cols"]):
+                return err("out of bounds")
             idx = r * state["cols"] + c
             plot = state["plots"][idx]
-            if plot["owner"] and plot["owner"] != user:
-                return err("not your plot")
             b = plot["building"]
             if b not in CROPS:
-                return err("nothing to harvest")
+                return err("nothing to harvest — only crops can be harvested")
             if now < (plot["ready_at"] or 0):
                 return err(f"not ready — {int(plot['ready_at']-now)}s left")
             gain = CROPS[b]["yield"]
             p["kryptonites"] += gain
             p["harvests"] += 1
             plot["building"] = None
+            plot["builder"] = None
             plot["ready_at"] = 0
             add_event(f"🌾 {user} harvested {b} for {gain} 💎", "#ffd166")
             changed = True
 
-        # ---- mine ----
+        # ---- mine — collecting stone from a mine (mine stays) ----
         elif cmd == "mine":
             r, c = data.get("row"), data.get("col")
             if r is None or c is None:
                 return err("usage: !mine <row> <col>")
             r, c = int(r) - 1, int(c) - 1
+            if not (0 <= r < state["rows"] and 0 <= c < state["cols"]):
+                return err("out of bounds")
             idx = r * state["cols"] + c
             plot = state["plots"][idx]
-            if plot["owner"] and plot["owner"] != user:
-                return err("not your plot")
             if plot["building"] != "mine":
                 return err("not a mine")
             if now < (plot["ready_at"] or 0):
@@ -306,16 +258,16 @@ async def command_handler(request):
             add_event(f"⛏️ {user} mined {gain} stone", "#a0a0ff")
             changed = True
 
-        # ---- collect ----
+        # ---- collect — collecting kryptonites from a house (house stays) ----
         elif cmd == "collect":
             r, c = data.get("row"), data.get("col")
             if r is None or c is None:
                 return err("usage: !collect <row> <col>")
             r, c = int(r) - 1, int(c) - 1
+            if not (0 <= r < state["rows"] and 0 <= c < state["cols"]):
+                return err("out of bounds")
             idx = r * state["cols"] + c
             plot = state["plots"][idx]
-            if plot["owner"] and plot["owner"] != user:
-                return err("not your plot")
             if plot["building"] != "house":
                 return err("not a house")
             stored = plot.get("stored", 0)
@@ -326,14 +278,13 @@ async def command_handler(request):
             add_event(f"🏠 {user} collected {stored} 💎 from house", "#ffd166")
             changed = True
 
-        # ---- expand ----
+        # ---- expand island (stone) ----
         elif cmd == "expand":
             if state["rows"] >= MAX_ROWS and state["cols"] >= MAX_COLS:
                 return err("island is already at max size")
             if p["stone"] < EXPAND_COST:
                 return err(f"need {EXPAND_COST} stone (have {p['stone']})")
             p["stone"] -= EXPAND_COST
-            # grow cols first (wider), then rows
             if state["cols"] < MAX_COLS:
                 state["cols"] += 1
                 for r in range(state["rows"]):
@@ -346,7 +297,7 @@ async def command_handler(request):
             changed = True
 
         else:
-            return err("unknown cmd")
+            return err("unknown cmd — try !build / !harvest / !mine / !collect / !expand")
 
         if changed:
             save_state()
@@ -398,21 +349,24 @@ async def tick_loop():
         if state["raid_active"] and now >= state["raid_active"]["ends_at"]:
             damage = state["raid_active"]["damage"]
             raiders = state["raid_active"]
-            owners = sorted(set(pl["owner"] for pl in state["plots"] if pl["owner"]))
-            if owners:
-                share = max(1, 30 // len(owners))
-                for name in owners:
+            # defenders = anyone who built something (has a plot with builder=name)
+            builders = sorted(set(pl["builder"] for pl in state["plots"] if pl["builder"]))
+            if builders:
+                share = max(1, 30 // len(builders))
+                for name in builders:
                     state["players"][name]["kryptonites"] += share
                     state["players"][name]["raids_defended"] += 1
-                add_event(f"🛡️ {raiders['name']} repelled by {len(owners)} defenders — {share} 💎 each", "#4cff8c")
+                add_event(f"🛡️ {raiders['name']} repelled by {len(builders)} defenders — {share} 💎 each", "#4cff8c")
             else:
                 add_event(f"💀 {raiders['name']} swept the empty island!", "#ff4c4c")
+            # raid only destroys crops (never walls, towers, mines, houses)
             for _ in range(min(damage // 4 + 1, len(state["plots"]))):
                 crops = [pl for pl in state["plots"] if pl["building"] in CROPS]
                 if not crops:
                     break
                 pl = random.choice(crops)
                 pl["building"] = None
+                pl["builder"] = None
                 pl["ready_at"] = 0
                 add_event("💥 A crop was destroyed!", "#ff7b54")
             state["raid_active"] = None
