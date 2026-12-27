@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Krypton Isle</title>
+<style>
+    * { box-sizing: border-box; }
+    html, body {
+        margin: 0; height: 100%; background: #050a14;
+        overflow: hidden; user-select: none;
+        font-family: 'Segoe UI', system-ui, sans-serif; color: #fff;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; }
+
+    #hud { position: absolute; inset: 0; pointer-events: none; }
+
+    #title {
+        position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+        font-size: 48px; font-weight: 900; letter-spacing: 5px;
+        color: #ffe9b0;
+        text-shadow: 0 0 28px rgba(255, 210, 90, 0.7), 0 4px 10px #000;
+    }
+    #subtitle {
+        position: absolute; top: 78px; left: 50%; transform: translateX(-50%);
+        font-size: 22px; font-weight: 700; color: #a9bfda;
+        text-shadow: 0 0 12px #000;
+    }
+
+    #raid-timer {
+        position: absolute; top: 118px; left: 50%; transform: translateX(-50%);
+        font-size: 26px; font-weight: 800; color: #ffd166;
+        text-shadow: 0 0 16px #000;
+    }
+    #raid-timer.urgent { color: #ff4c4c; animation: pulse 0.7s infinite; }
+    @keyframes pulse { 50% { transform: scale(1.08); } }
+
+    #raid-banner {
+        position: absolute; top: 50%; left: 50%;
+        transform: translate(-50%, -50%) scale(0);
+        font-size: 90px; font-weight: 900; text-transform: uppercase;
+        color: #ff4c4c;
+        text-shadow: 0 0 40px #ff4c4c, 0 4px 16px #000;
+        transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        text-align: center; line-height: 1.05; pointer-events: none;
+    }
+    #raid-banner.show { transform: translate(-50%, -50%) scale(1); }
+
+    #leaderboard {
+        position: absolute; top: 150px; left: 30px; width: 340px;
+        display: flex; flex-direction: column; gap: 6px;
+    }
+    .lb-row {
+        background: rgba(5, 10, 20, 0.8); border-left: 4px solid #ffd166;
+        padding: 8px 14px; border-radius: 10px;
+        font-size: 18px; font-weight: 700;
+        display: flex; justify-content: space-between;
+    }
+
+    #feed {
+        position: absolute; top: 150px; right: 30px; width: 420px;
+        display: flex; flex-direction: column; gap: 8px;
+    }
+    .feed-item {
+        background: rgba(5, 10, 20, 0.82); border-left: 4px solid #4cc9f0;
+        padding: 8px 14px; border-radius: 10px;
+        font-size: 18px; font-weight: 600; color: #eaf6ff;
+        animation: slideIn 0.3s ease-out;
+    }
+    @keyframes slideIn { from { transform: translateX(50px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    #hint {
+        position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+        font-size: 20px; font-weight: 700; color: #cfe2ff;
+        background: rgba(5, 10, 20, 0.65); border: 1px solid rgba(120, 200, 255, 0.3);
+        padding: 10px 22px; border-radius: 12px;
+        backdrop-filter: blur(8px); white-space: nowrap;
+    }
+
+    #vignette {
+        position: absolute; inset: 0; pointer-events: none;
+        background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,0.75) 100%);
+    }
+</style>
+</head>
+<body>
+<canvas id="island"></canvas>
+
+<div id="hud">
+    <div id="title">🏝️ KRYPTON ISLE 🏝️</div>
+    <div id="subtitle">Chat builds the island together. Persists across streams.</div>
+    <div id="raid-timer"></div>
+    <div id="raid-banner"></div>
+    <div id="leaderboard"></div>
+    <div id="feed"></div>
+    <div id="hint">!claim r c • !build r c wheat|corn|pumpkin|mine|house|wall|tower • !harvest r c • !mine r c • !collect r c</div>
+</div>
+<div id="vignette"></div>
+
+<script>
+const canvas = document.getElementById('island');
+const ctx = canvas.getContext('2d');
+canvas.width = 1920;
+canvas.height = 1080;
+
+const WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws";
+
+const raidTimerEl = document.getElementById('raid-timer');
+const raidBannerEl = document.getElementById('raid-banner');
+const lbEl = document.getElementById('leaderboard');
+const feedEl = document.getElementById('feed');
+
+let state = { plots: [], players: {}, next_raid_in: 0, raid: null, events: [] };
+let lastEventId = 0;
+let t = 0;
+
+// Grid coords
+const ROWS = 4, COLS = 4;
+const CELL_W = 200, CELL_H = 100;
+const ORIGIN_X = canvas.width / 2 - (COLS * CELL_W) / 2 + 60;
+const ORIGIN_Y = 340;
+
+function isoToScreen(r, c) {
+    // isometric transform
+    const x = ORIGIN_X + (c - r) * (CELL_W / 2) + (ROWS - 1) * (CELL_W / 2);
+    const y = ORIGIN_Y + (c + r) * (CELL_H / 2);
+    return { x, y };
+}
+
+function connect() {
+    const ws = new WebSocket(WS_URL);
+    ws.onmessage = (e) => {
+        state = JSON.parse(e.data);
+        if (state.events) for (const ev of state.events) {
+            if (ev.id > lastEventId) {
+                lastEventId = ev.id;
+                addFeedItem(ev);
+            }
+        }
+        updateHud();
+    };
+    ws.onclose = () => setTimeout(connect, 2000);
+    ws.onerror = () => ws.close();
+}
+
+function addFeedItem(ev) {
+    const el = document.createElement('div');
+    el.className = 'feed-item';
+    el.style.borderLeftColor = ev.color || '#4cc9f0';
+    el.innerText = ev.text;
+    feedEl.appendChild(el);
+    if (feedEl.children.length > 7) feedEl.removeChild(feedEl.children[0]);
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 6000);
+}
+
+function updateHud() {
+    // raid timer
+    if (state.raid) {
+        raidTimerEl.innerText = `${state.raid.icon} ${state.raid.type} — ${Math.max(0, Math.ceil(state.raid.ends_at - state.time))}s`;
+        raidTimerEl.classList.add("urgent");
+        raidBannerEl.innerText = `${state.raid.icon} ${state.raid.type}!`;
+        raidBannerEl.classList.add("show");
+    } else {
+        raidTimerEl.classList.remove("urgent");
+        raidTimerEl.innerText = `Next raid in ${Math.max(0, Math.floor(state.next_raid_in / 60))}m ${Math.max(0, state.next_raid_in % 60)}s`;
+        raidBannerEl.classList.remove("show");
+    }
+
+    // leaderboard
+    const sorted = Object.entries(state.players || {})
+        .sort((a, b) => (b[1].kryptonites || 0) - (a[1].kryptonites || 0))
+        .slice(0, 5);
+    lbEl.innerHTML = sorted.map(([name, p], i) =>
+        `<div class="lb-row"><span>${i + 1}. ${name}</span><span>💎 ${p.kryptonites || 0}</span></div>`
+    ).join('');
+}
+
+function drawWater(t) {
+    const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    g.addColorStop(0, "#0a1e3d");
+    g.addColorStop(1, "#04102a");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // gentle waves
+    for (let i = 0; i < 6; i++) {
+        const y = 100 + i * 160 + Math.sin(t * 0.001 + i) * 8;
+        ctx.beginPath();
+        for (let x = 0; x <= canvas.width; x += 40) {
+            const yy = y + Math.sin(x * 0.01 + t * 0.002 + i) * 6;
+            if (x === 0) ctx.moveTo(x, yy);
+            else ctx.lineTo(x, yy);
+        }
+        ctx.strokeStyle = "rgba(120, 200, 255, 0.1)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+}
+
+function drawPlot(plot, r, c, t) {
+    const { x, y } = isoToScreen(r, c);
+    const cx = x + CELL_W / 2;
+    const cy = y + CELL_H / 2;
+
+    // diamond tile
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - CELL_H / 2);
+    ctx.lineTo(cx + CELL_W / 2, cy);
+    ctx.lineTo(cx, cy + CELL_H / 2);
+    ctx.lineTo(cx - CELL_W / 2, cy);
+    ctx.closePath();
+
+    // tile color: sand / grass depending on ownership
+    const owned = !!plot.owner;
+    ctx.fillStyle = owned ? "#2a5a3a" : "#7a6a4a";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.4)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // plot coords label
+    ctx.fillStyle = "rgba(255,255,255,0.4)";
+    ctx.font = "bold 16px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${r+1},${c+1}`, cx, cy + 5);
+
+    // owner label
+    if (owned) {
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 14px sans-serif";
+        ctx.fillText(plot.owner, cx, cy - CELL_H / 2 + 18);
+    }
+
+    // building icon
+    if (plot.building) {
+        const icons = {
+            wheat: "🌾", corn: "🌽", pumpkin: "🎃",
+            mine: "⛏️", house: "🏠", wall: "🧱", tower: "🗼"
+        };
+        ctx.font = "38px serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(icons[plot.building] || "❓", cx, cy - 6);
+        ctx.textBaseline = "alphabetic";
+
+        // readiness glow / countdown
+        if (plot.ready) {
+            const pulse = 0.6 + 0.4 * Math.sin(t * 0.006);
+            ctx.beginPath();
+            ctx.arc(cx, cy - 6, 32, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(76, 255, 140, ${pulse})`;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+        } else if (plot.ready_in > 0) {
+            const m = Math.floor(plot.ready_in / 60);
+            const s = plot.ready_in % 60;
+            ctx.fillStyle = "#ffd166";
+            ctx.font = "bold 14px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(`${m}:${String(s).padStart(2, "0")}`, cx, cy + 22);
+        }
+        if (plot.stored > 0) {
+            ctx.fillStyle = "#ffd166";
+            ctx.font = "bold 14px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(`💎 ${plot.stored}`, cx, cy + 22);
+        }
+    }
+}
+
+function drawIsland(t) {
+    // sand base behind all tiles (slightly bigger diamond)
+    const baseX = ORIGIN_X + (ROWS - 1) * (CELL_W / 2) + CELL_W / 2;
+    const baseY = ORIGIN_Y + CELL_H / 2;
+    ctx.beginPath();
+    ctx.moveTo(baseX, baseY - 40);
+    ctx.lineTo(baseX + (COLS * CELL_W) / 2 + 30, baseY + (COLS * CELL_H) / 2);
+    ctx.lineTo(baseX, baseY + (COLS * CELL_H) + 40);
+    ctx.lineTo(baseX - (COLS * CELL_W) / 2 - 30, baseY + (COLS * CELL_H) / 2);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(200, 180, 120, 0.15)";
+    ctx.fill();
+
+    // draw each plot in reverse depth order
+    for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+            const idx = r * COLS + c;
+            drawPlot(state.plots[idx] || {}, r, c, t);
+        }
+    }
+}
+
+function draw(t) {
+    drawWater(t);
+    drawIsland(t);
+
+    // day / night overlay
+    const phase = (t * 0.00003) % 1;  // full cycle ~ 8 hours? make faster for demo
+    const night = 0.5 + 0.5 * Math.sin((t * 0.001) % (Math.PI * 2));
+    // mild darkening during "night"
+    ctx.fillStyle = `rgba(0, 0, 40, ${0.15 * night})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // raid red tint
+    if (state.raid) {
+        const pulse = 0.1 + 0.08 * Math.sin(t * 0.01);
+        ctx.fillStyle = `rgba(255, 30, 30, ${pulse})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    t += 16;
+    requestAnimationFrame(draw);
+}
+
+connect();
+updateHud();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

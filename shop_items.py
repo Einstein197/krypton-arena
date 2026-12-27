@@ -3,7 +3,7 @@ Shared shop catalog for the Krypton boss battle.
 
 Keep an IDENTICAL copy of this file in both places:
   * the Twitch bot folder (next to main.py / twitchdatabase.py)
-  * the krypton-arena repo (next to boss.py)
+  * the krypton-arena repo (next to island.py)
 
 Change prices / stats here, then copy the file to both places.
 """
