@@ -100,7 +100,6 @@ def ensure_player(name):
         p = {"coins": START_COINS, "stone": 0, "raids_defended": 0, "harvests": 0}
         state["players"][name] = p
     else:
-        # migrate old saves
         if "coins" not in p:
             p["coins"] = START_COINS
         p.pop("kryptonites", None)
@@ -167,6 +166,30 @@ async def ws_handler(request):
     return ws
 
 
+def grow_island():
+    """Grow by one column (until 12 cols) then one row (until 12 rows)."""
+    if state["cols"] < MAX_COLS:
+        state["cols"] += 1
+        for r in range(state["rows"]):
+            state["plots"].insert(r * state["cols"] + state["cols"] - 1, new_plot())
+        add_event(f"🌍 Island auto-expanded! Now {state['rows']}×{state['cols']}", "#4cc9f0")
+        return True
+    if state["rows"] < MAX_ROWS:
+        state["rows"] += 1
+        for _ in range(state["cols"]):
+            state["plots"].append(new_plot())
+        add_event(f"🌍 Island auto-expanded! Now {state['rows']}×{state['cols']}", "#4cc9f0")
+        return True
+    return False
+
+
+def maybe_auto_expand():
+    """If there are no empty plots left, grow the island."""
+    if all(pl["building"] for pl in state["plots"]):
+        return grow_island()
+    return False
+
+
 # --------------------------------------------------------------------
 
 async def command_handler(request):
@@ -188,7 +211,6 @@ async def command_handler(request):
         now = time.time()
         changed = False
 
-        # ---- build ----
         if cmd == "build":
             r, c, b = data.get("row"), data.get("col"), data.get("building")
             if r is None or c is None or not b:
@@ -219,7 +241,10 @@ async def command_handler(request):
             add_event(f"🏗️ {user} built {b} at ({r+1},{c+1}) for {cost} coins", "#4cff8c")
             changed = True
 
-        # ---- harvest (only thing that removes a building) ----
+            # auto-expand if the island is now full
+            if maybe_auto_expand():
+                changed = True
+
         elif cmd == "harvest":
             r, c = data.get("row"), data.get("col")
             if r is None or c is None:
@@ -243,7 +268,6 @@ async def command_handler(request):
             add_event(f"🌾 {user} harvested {b} for {gain} coins", "#ffd166")
             changed = True
 
-        # ---- mine ----
         elif cmd == "mine":
             r, c = data.get("row"), data.get("col")
             if r is None or c is None:
@@ -263,7 +287,6 @@ async def command_handler(request):
             add_event(f"⛏️ {user} mined {gain} stone", "#a0a0ff")
             changed = True
 
-        # ---- collect ----
         elif cmd == "collect":
             r, c = data.get("row"), data.get("col")
             if r is None or c is None:
@@ -283,25 +306,15 @@ async def command_handler(request):
             add_event(f"🏠 {user} collected {stored} coins from house", "#ffd166")
             changed = True
 
-        # ---- expand ----
         elif cmd == "expand":
             if state["rows"] >= MAX_ROWS and state["cols"] >= MAX_COLS:
                 return err("island is already at max size")
             if p["stone"] < EXPAND_COST:
                 return err(f"need {EXPAND_COST} stone (have {p['stone']})")
             p["stone"] -= EXPAND_COST
-            if state["cols"] < MAX_COLS:
-                state["cols"] += 1
-                for r in range(state["rows"]):
-                    state["plots"].insert(r * state["cols"] + state["cols"] - 1, new_plot())
-            elif state["rows"] < MAX_ROWS:
-                state["rows"] += 1
-                for _ in range(state["cols"]):
-                    state["plots"].append(new_plot())
-            add_event(f"🌍 {user} expanded the island! Now {state['rows']}×{state['cols']}", "#4cc9f0")
-            changed = True
+            if grow_island():
+                changed = True
 
-        # ---- balance check ----
         elif cmd == "coins":
             return web.json_response({"ok": True, "coins": p["coins"], "stone": p["stone"]})
 
