@@ -167,10 +167,10 @@ function updateHud() {
 
     // leaderboard
     const sorted = Object.entries(state.players || {})
-        .sort((a, b) => (b[1].kryptonites || 0) - (a[1].kryptonites || 0))
+        .sort((a, b) => (b[1].coins || 0) - (a[1].coins || 0))
         .slice(0, 5);
     lbEl.innerHTML = sorted.map(([name, p], i) =>
-        `<div class="lb-row"><span>${i + 1}. ${name}</span><span>💎 ${p.kryptonites || 0}</span></div>`
+        `<div class="lb-row"><span>${i + 1}. ${name}</span><span>🪙 ${p.coins || 0}</span></div>`
     ).join('');
 }
 
