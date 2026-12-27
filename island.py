@@ -3,10 +3,13 @@ import json
 import os
 import random
 import time
+import traceback
 from aiohttp import web
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_FILE = os.path.join(BASE_DIR, "island_state.json")
+# Save on the Fly volume when it exists, otherwise next to this file (your PC)
+DATA_DIR = "/data" if os.path.isdir("/data") else BASE_DIR
+DATA_FILE = os.path.join(DATA_DIR, "island_state.json")
 HOST = "0.0.0.0"
 PORT = int(os.getenv("PORT", "8080"))
 
@@ -95,14 +98,13 @@ def add_event(text, color="#ffd166"):
 
 
 def ensure_player(name):
-    p = state["players"].get(name)
-    if not p:
-        p = {"coins": START_COINS, "stone": 0, "raids_defended": 0, "harvests": 0}
-        state["players"][name] = p
-    else:
-        if "coins" not in p:
-            p["coins"] = START_COINS
-        p.pop("kryptonites", None)
+    p = state["players"].setdefault(name, {})
+    # fill in anything missing, including on old saved players
+    p.setdefault("coins", START_COINS)
+    p.setdefault("stone", 0)
+    p.setdefault("raids_defended", 0)
+    p.setdefault("harvests", 0)
+    p.pop("kryptonites", None)
     return p
 
 
@@ -338,64 +340,76 @@ RAID_TYPES = [
 ]
 
 
+def tick():
+    now = time.time()
+    changed = False
+
+    for pl in state["plots"]:
+        if pl["building"] == "house":
+            stored = pl.get("stored", 0)
+            if stored < HOUSE_CAP:
+                prog = pl.get("house_prog", 0) + 1
+                if prog >= HOUSE_RATE:
+                    add = prog // HOUSE_RATE
+                    prog -= add * HOUSE_RATE
+                    pl["stored"] = min(HOUSE_CAP, stored + add)
+                    changed = True
+                pl["house_prog"] = prog
+
+    if not state["raid_active"] and now >= state["next_raid_at"]:
+        rt = random.choice(RAID_TYPES)
+        walls = sum(1 for pl in state["plots"] if pl["building"] == "wall")
+        towers = sum(1 for pl in state["plots"] if pl["building"] == "tower")
+        damage = max(4, rt["base_damage"] - walls * 2 - towers * 3)
+        state["raid_active"] = {
+            "type": rt["name"], "icon": rt["icon"],
+            "damage": damage, "ends_at": now + 90,
+        }
+        add_event(f"{rt['icon']} RAID: {rt['name']}! {damage} damage incoming — build walls or defend!", "#ff4c4c")
+        changed = True
+
+    raid = state["raid_active"]
+    if raid and now >= raid["ends_at"]:
+        # end the raid first, so an error below can't leave it stuck
+        state["raid_active"] = None
+        state["next_raid_at"] = now + random.uniform(RAID_MIN, RAID_MAX)
+        changed = True
+
+        builders = sorted(set(pl["builder"] for pl in state["plots"] if pl["builder"]))
+        if builders:
+            share = max(1, 30 // len(builders))
+            for name in builders:
+                p = ensure_player(name)
+                p["coins"] += share
+                p["raids_defended"] += 1
+            add_event(f"🛡️ {raid['name']} repelled by {len(builders)} defenders — {share} coins each", "#4cff8c")
+        else:
+            add_event(f"💀 {raid['name']} swept the empty island!", "#ff4c4c")
+
+        for _ in range(min(raid["damage"] // 4 + 1, len(state["plots"]))):
+            crops = [pl for pl in state["plots"] if pl["building"] in CROPS]
+            if not crops:
+                break
+            pl = random.choice(crops)
+            pl["building"] = None
+            pl["builder"] = None
+            pl["ready_at"] = 0
+            add_event("💥 A crop was destroyed!", "#ff7b54")
+
+    return changed
+
+
 async def tick_loop():
     while True:
-        await asyncio.sleep(3)
-        now = time.time()
-        changed = False
-
-        for pl in state["plots"]:
-            if pl["building"] == "house":
-                stored = pl.get("stored", 0)
-                if stored < HOUSE_CAP:
-                    prog = pl.get("house_prog", 0) + 3
-                    if prog >= HOUSE_RATE:
-                        add = prog // HOUSE_RATE
-                        prog -= add * HOUSE_RATE
-                        pl["stored"] = min(HOUSE_CAP, stored + add)
-                        changed = True
-                    pl["house_prog"] = prog
-
-        if not state["raid_active"] and now >= state["next_raid_at"]:
-            rt = random.choice(RAID_TYPES)
-            walls = sum(1 for pl in state["plots"] if pl["building"] == "wall")
-            towers = sum(1 for pl in state["plots"] if pl["building"] == "tower")
-            damage = max(4, rt["base_damage"] - walls * 2 - towers * 3)
-            state["raid_active"] = {
-                "type": rt["name"], "icon": rt["icon"],
-                "damage": damage, "ends_at": now + 90,
-            }
-            add_event(f"{rt['icon']} RAID: {rt['name']}! {damage} damage incoming — build walls or defend!", "#ff4c4c")
-            changed = True
-
-        if state["raid_active"] and now >= state["raid_active"]["ends_at"]:
-            damage = state["raid_active"]["damage"]
-            raiders = state["raid_active"]
-            builders = sorted(set(pl["builder"] for pl in state["plots"] if pl["builder"]))
-            if builders:
-                share = max(1, 30 // len(builders))
-                for name in builders:
-                    ensure_player(name)["coins"] += share
-                    state["players"][name]["raids_defended"] += 1
-                add_event(f"🛡️ {raiders['name']} repelled by {len(builders)} defenders — {share} coins each", "#4cff8c")
-            else:
-                add_event(f"💀 {raiders['name']} swept the empty island!", "#ff4c4c")
-            for _ in range(min(damage // 4 + 1, len(state["plots"]))):
-                crops = [pl for pl in state["plots"] if pl["building"] in CROPS]
-                if not crops:
-                    break
-                pl = random.choice(crops)
-                pl["building"] = None
-                pl["builder"] = None
-                pl["ready_at"] = 0
-                add_event("💥 A crop was destroyed!", "#ff7b54")
-            state["raid_active"] = None
-            state["next_raid_at"] = now + random.uniform(RAID_MIN, RAID_MAX)
-            changed = True
-
-        if changed:
-            save_state()
+        await asyncio.sleep(1)
+        try:
+            async with lock:
+                if tick():
+                    save_state()
+            # send every second so the countdowns keep moving
             await broadcast()
+        except Exception:
+            traceback.print_exc()
 
 
 async def index_handler(request):
