@@ -13,7 +13,32 @@ primary_region = 'iad'
   auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 1
+# fly.toml app configuration for Krypton Isle
 
+app = 'krypton-arena'
+primary_region = 'iad'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  PORT = '8080'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'off'
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  cpu_kind = 'shared'
+  cpus = 1
+  memory_mb = 256
+
+[mounts]
+  source = 'island_data'
+  destination = '/data'
 [[vm]]
   cpu_kind = 'shared'
   cpus = 1
